@@ -11,6 +11,7 @@ from typing import Any, Optional
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.ai.config import get_public_ai_status
@@ -63,7 +64,10 @@ app.add_middleware(
 
 
 @app.get("/")
-async def root_status() -> dict[str, Any]:
+async def root_status():
+    dist_index = Path("dist/index.html")
+    if dist_index.is_file():
+        return FileResponse(dist_index)
     return {
         "service": "boAt Agentic RAG API",
         "status": "ok",
@@ -663,3 +667,22 @@ async def sync_resume(request: Request) -> dict[str, Any]:
 async def sync_config(req: SyncConfigRequest, request: Request) -> dict[str, Any]:
     _require_admin_token(request)
     return configure_scheduler(enabled=req.enabled, interval_minutes=req.interval_minutes)
+
+
+_DIST_DIR = Path("dist").resolve()
+if (_DIST_DIR / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=str(_DIST_DIR / "assets")), name="frontend-assets")
+
+
+@app.get("/{full_path:path}")
+async def serve_spa(full_path: str):
+    if full_path.startswith(("api/", "api")) or full_path in ("docs", "redoc", "openapi.json"):
+        raise HTTPException(status_code=404, detail="Not Found")
+    if _DIST_DIR.is_dir():
+        candidate = (_DIST_DIR / full_path).resolve()
+        if candidate.is_relative_to(_DIST_DIR) and candidate.is_file():
+            return FileResponse(candidate)
+        index_file = _DIST_DIR / "index.html"
+        if index_file.is_file():
+            return FileResponse(index_file)
+    raise HTTPException(status_code=404, detail="Not Found")

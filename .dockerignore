@@ -11,8 +11,7 @@ __pycache__
 *.pyc
 .pytest_cache
 tests
-src
-public
+review
 graphify-out
 scraped_data/raw
 scraped_data/images
@@ -20,6 +19,3 @@ scraped_data/videos
 scraped_data/models_3d
 scraped_data/documents
 scraped_data/logs
-*.png
-*.jpg
-*.svg
