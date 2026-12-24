@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from bs4 import BeautifulSoup
-import pymupdf
 
 from backend.schemas import (
     KnowledgeDocument,
@@ -393,6 +392,8 @@ def extract_knowledge_from_html(
 
 
 def extract_pdf_text(pdf_bytes: bytes, url: str, title: str) -> list[KnowledgeDocument]:
+    import pymupdf
+
     now = datetime.now(timezone.utc).isoformat()
     out: list[KnowledgeDocument] = []
     with pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
