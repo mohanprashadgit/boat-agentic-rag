@@ -10,7 +10,18 @@ from sqlalchemy.orm import Session
 from backend.db.models import KnowledgeModel, ProductModel
 from backend.db.repository import get_category_price_stats, query_product_by_id, query_products
 from backend.rag.embedder import get_embedding_progress
-from backend.rag.retriever import hybrid_search
+from backend.rag.retriever import hybrid_search as local_hybrid_search
+import os
+
+
+def hybrid_search(db, **filters):
+    endpoint = os.getenv("RAG_SEARCH_ENDPOINT")
+    if endpoint:
+        import httpx
+        response = httpx.post(endpoint, json=filters, timeout=35)
+        response.raise_for_status()
+        return response.json()
+    return local_hybrid_search(db, **filters)
 
 # Prompt injection / arbitrary SQL guard patterns
 _INJECTION_PATTERNS = [
@@ -137,8 +148,8 @@ def extract_feature_keywords(query: str) -> list[str]:
 
 
 def is_embedding_active() -> bool:
-    import os
-
+    if os.getenv("RAG_SEARCH_ENDPOINT"):
+        return False
     if (os.getenv("DISABLE_LOCAL_EMBEDDING") or "").strip().lower() == "true":
         return True
     st = get_embedding_progress()

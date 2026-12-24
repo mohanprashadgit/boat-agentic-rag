@@ -694,7 +694,7 @@ def generate_sales_answer(
             + "\n\nINSTRUCTIONS:\n"
             "1. Respond warmly like a friendly boAt sales executive in the exact Customer Language (English, Tamil, or natural Tanglish).\n"
             "2. Keep the opening concise (1-2 sentences) acknowledging preferences. Do NOT repeat full product descriptions above cards.\n"
-            "3. Briefly list each verified product on its own line with exact name, price, suitability reason, and citation [1], [2], etc.\n"
+            "3. Product cards below show every name, price, reason and specification. Give one sentence about the customer preference and avoid repeating the cards.\n"
             "4. For 'details' responses, also state clearly whether it meets the customer's previous budget/feature requirements, plus key pros and any unavailable specs.\n"
             "5. Never invent specs, discounts, or urgency."
         )
@@ -705,8 +705,8 @@ def generate_sales_answer(
             completion_tokens=res.completion_tokens,
             total_tokens=res.total_tokens,
         )
-        if res.ok and all(p.name in res.text for p in cards[:2]):
-            return res.text, tok
+        if res.ok and res.text.strip():
+            return res.text + ("\n\n" + "\n".join(f"- **{p.name}** [{i}]" for i, p in enumerate(cards, 1)) if kind != "comparison" else ""), tok
 
     # Natural deterministic fallback (used when GEMINI_API_KEY is unset in tests or offline)
     if kind == "comparison":

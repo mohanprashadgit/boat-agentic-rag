@@ -1,0 +1,19 @@
+.brand-intro,.brand-stage,.brand-wipes,.brand-wipes i{position:fixed;inset:0;pointer-events:none}
+.brand-intro{z-index:2147483000;overflow:hidden;pointer-events:auto;color:#fff}
+.brand-stage{display:grid;place-content:center;justify-items:center;text-align:center;perspective:750px;background:radial-gradient(ellipse at 50% 66%,#2d0c15 0,transparent 48%),#080809;animation:brand-clear .01s 2.94s both}
+.brand-mark{position:relative;width:clamp(13rem,38vw,29rem);margin:auto;filter:drop-shadow(0 4px 22px #ff17443a)}
+.brand-mark img{width:100%;display:block}
+.brand-mark:after{content:'';position:absolute;inset:0;mask:url('/boat-brand.svg') center/contain no-repeat;background:linear-gradient(110deg,transparent 38%,#ffffff44 47%,#fff8f6 51%,transparent 58%) 100%/300% 100%;animation:brand-sweep 1.45s .3s both}
+.brand-lockup p,.brand-credit small{letter-spacing:.3em;font:600 .65rem/1.6 Manrope,sans-serif;letter-spacing:.3em}
+.brand-lockup p{margin-top:1.25rem}.brand-credit{position:absolute;inset-inline:1rem;bottom:max(6vh,env(safe-area-inset-bottom));display:grid;justify-items:center;gap:.35rem;font-weight:800}
+.brand-credit:before{content:'';width:2.5rem;height:2px;background:linear-gradient(90deg,transparent,#ff1744,transparent);margin-bottom:.5rem;animation:brand-rise .5s .8s both}.brand-credit>*{animation:brand-rise .45s .85s both}.brand-credit small{font-weight:800;color:#c1aab0}.brand-credit strong{font:normal 800 clamp(1.65rem,4vw,2.65rem)/1.2 Georgia,serif;background:linear-gradient(110deg,#ffe8e1,#ff8d9c);background-clip:text;color:transparent;animation-delay:1s}.brand-credit span{font-size:.77rem;letter-spacing:.09em;color:#d8c7cb;animation-delay:1.15s}
+.brand-streak{position:absolute;top:38%;left:0;width:62%;height:1px;background:linear-gradient(90deg,transparent,#ff1744,transparent);box-shadow:0 55px 10px #bd092c;animation:brand-streak 2s both}
+.brand-wipes i{transform:translateX(101%);animation:brand-wipe .77s cubic-bezier(.65,0,.3,1) both}
+.brand-home-enter{animation:brand-home .65s 3s backwards}
+@keyframes brand-wipe{0%{transform:translateX(101%)}47%,51%{transform:translateX(0)}100%{transform:translateX(-101%)}}
+@keyframes brand-clear{from{opacity:1}to{opacity:0}}
+@keyframes brand-home{from{opacity:.72;transform:scale(.987)}}
+@keyframes brand-sweep{to{background-position:0%}}
+@keyframes brand-rise{from{opacity:0;transform:translateY(.6rem)}}
+@keyframes brand-streak{from{transform:translateX(-110%) rotate(-12deg)}to{transform:translateX(175%) rotate(-12deg)}}
+@media(prefers-reduced-motion:reduce){.brand-intro{display:none}.brand-home-enter{animation:none}}

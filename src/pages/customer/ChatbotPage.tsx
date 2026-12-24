@@ -379,32 +379,15 @@ export function ChatbotPage() {
   }, [activeSession.messages])
 
   const renderMarkdownWithCitations = (msg: ChatMessage) => {
-    const parts = msg.content.split(/(\[\d+\])/g)
-    return (
-      <div className="prose prose-sm dark:prose-invert max-w-none text-[var(--text-primary)] leading-relaxed">
-        {parts.map((part, idx) => {
-          const match = part.match(/^\[(\d+)\]$/)
-          if (match) {
-            const num = Number(match[1])
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => handleCitationClick(msg.id, num)}
-                className="cursor-pointer inline-flex items-center justify-center mx-0.5 px-1.5 py-0.5 rounded-md bg-[#FF0033]/12 text-[#FF0033] text-[11px] font-bold hover:bg-[#FF0033] hover:text-white transition-colors align-baseline"
-              >
-                [{num}]
-              </button>
-            )
-          }
-          return (
-            <ReactMarkdown key={idx} remarkPlugins={[remarkGfm]}>
-              {part}
-            </ReactMarkdown>
-          )
-        })}
-      </div>
-    )
+    const content = msg.choices?.length ? msg.content.split('\n').filter(line =>
+      !(/^[-*] /.test(line) && msg.choices?.some(p => line.includes(p.name)))).join('\n') : msg.content
+    const markdown = content.replace(/\[(\d+)\](?!\()/g, (label, number) =>
+      msg.sources?.some(source => source.number === Number(number)) ? `[${label}](#source-${number})` : label)
+    return <div className="prose prose-sm dark:prose-invert max-w-none leading-relaxed">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({href, children}) =>
+        href?.startsWith('#source-') ? <button type="button" className="text-[#ff1744] font-bold" onClick={() => handleCitationClick(msg.id, Number(href.slice(8)))}>{children}</button>
+        : <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>{markdown}</ReactMarkdown>
+    </div>
   }
 
   return (
@@ -559,7 +542,9 @@ export function ChatbotPage() {
                   {msg.role === 'user' ? (
                     <p className="body-5 text-white">{msg.content}</p>
                   ) : (
-                    renderMarkdownWithCitations(msg)
+                    msg.responseType === 'support' ? (
+                      <section className="rounded-xl border-l-2 border-[#ff1744] bg-[var(--bg-surface)] p-4">{renderMarkdownWithCitations(msg)}</section>
+                    ) : renderMarkdownWithCitations(msg)
                   )}
 
                   {msg.choices && msg.choices.length > 0 && (

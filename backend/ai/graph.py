@@ -212,7 +212,7 @@ def _intent_router_node(state: AgentState) -> AgentState:
     intent = _classify_intent(query, history)
     result = {"language": lang, "intent": intent, "injection_blocked": False}
     route = _route_after_intent(result)
-    if route in ("product_specialist", "comparison_specialist") or state.get("selected"):
+    if route in ("product_specialist", "comparison_specialist"):
         result.update(shopping.resolve({**state, **result}))
     if result.get("intent") == "out_of_scope":
         result["injection_blocked"] = False
@@ -267,22 +267,43 @@ def _support_specialist_node(state: AgentState) -> AgentState:
     t0 = time.perf_counter()
     db: Session = state["_db"]
     intent = state.get("intent", "customer_support")
-    doc_type_map = {
-        "warranty_inquiry": "policy",
-        "return_refund_inquiry": "policy",
-        "delivery_policy": "policy",
-        "service_centre_inquiry": "service_center",
-        "customer_support": "customer_care",
-    }
-    res = search_knowledge_deterministic(
-        db,
-        query=state["query"],
-        doc_type=doc_type_map.get(intent),
-        limit=5,
-    )
-    # Fallback without doc_type filter if empty
-    if not res["documents"]:
-        res = search_knowledge_deterministic(db, query=state["query"], doc_type=None, limit=5)
+    from sqlalchemy import select
+    from backend.db.models import ProductModel
+
+    query = state["query"]
+    ctx = dict(state.get("context") or {})
+    category = shopping.category(query.lower())
+    ids = state.get("selected") or ctx.get("product_ids") or []
+    if not category:
+        category = ctx.get("category")
+    stmt = select(ProductModel)
+    if ids and not shopping.category(query.lower()):
+        ordinal = re.search(r"\b(first|second|third)\b", query.lower())
+        if ordinal:
+            index = ["first", "second", "third"].index(ordinal[1])
+            ids = ids[index:index + 1]
+        stmt = stmt.where(ProductModel.product_id.in_(ids))
+    elif category:
+        stmt = stmt.where(ProductModel.category == category)
+    else:
+        terms = [t for t in re.findall(r"[\w-]+", query.lower()) if len(t) >= 3
+                 and t not in {"for", "the", "what", "how", "warranty", "does", "have", "this", "with"}]
+        from sqlalchemy import or_
+        stmt = stmt.where(or_(*(ProductModel.name.icontains(t, autoescape=True) for t in terms))) if terms else stmt.limit(0)
+    records = db.scalars(stmt.limit(6)).all() if category or ids or terms else []
+    names = [p.name for p in records if p.name.lower() in query.lower()]
+    if names:
+        records = [p for p in records if p.name in names]
+    if records and not category:
+        category = records[0].category
+    scoped = " ".join(filter(None, [query, category, records[0].name if len(records) == 1 else None]))
+    res = search_knowledge_deterministic(db, query=scoped, limit=8)
+    evidence = [{"document_type": "product warranty", "title": p.name,
+                 "content": f"{p.name}: {p.warranty}", "source_url": p.product_url,
+                 "source_table": "products"} for p in records if p.warranty and intent == "warranty_inquiry"]
+    res["documents"] = (evidence[:3] + res["documents"])[:8]
+    if category:
+        ctx["category"] = category
 
     timeline = list(state.get("timeline") or [])
     timeline.append(
@@ -296,6 +317,8 @@ def _support_specialist_node(state: AgentState) -> AgentState:
     return {
         "raw_products": [],
         "raw_docs": res["documents"],
+        "context": ctx,
+        "category": category,
         "retrieval_status": res["retrieval_mode"],
         "diagnostics": {
             "mode": res["retrieval_mode"],
@@ -396,7 +419,7 @@ def _verification_node(state: AgentState) -> AgentState:
             SourceReference(
                 title=d.get("title") or "boAt Support Document",
                 source_url=d.get("source_url"),
-                source_table="knowledge",
+                source_table=d.get("source_table", "knowledge"),
                 document_type=d.get("document_type"),
                 snippet=(d.get("content") or "")[:180],
             )
@@ -500,20 +523,13 @@ def _response_generator_node(state: AgentState) -> AgentState:
         else "No category price stats available."
     )
 
+    doc_lines = [f"[{i}] {d['title']} | {d.get('content', '')}" for i,d in enumerate(docs, 1)]
     prompt = (
-        f"Customer Language: {lang}\n"
-        f"Detected Intent: {intent}\n"
-        f"Requested Category: {cat or 'Any'}\n"
-        f"Max Budget: {f'₹{int(max_p):,}' if max_p is not None else 'None'}\n"
-        f"Customer Query: {query}\n\n"
-        f"<VERIFIED_PRODUCTS>\n{chr(10).join(prod_lines) if prod_lines else 'None found'}\n</VERIFIED_PRODUCTS>\n\n"
-        f"<CATEGORY_PRICE_STATS>\n{stats_line}\n</CATEGORY_PRICE_STATS>\n\n"
-        f"<VERIFIED_KNOWLEDGE>\n{chr(10).join(doc_lines) if doc_lines else 'None found'}\n</VERIFIED_KNOWLEDGE>\n\n"
-        "STRICT RULES:\n"
-        "1. You MUST ONLY mention or recommend products listed in <VERIFIED_PRODUCTS> using their exact names and prices.\n"
-        "2. If <VERIFIED_PRODUCTS> is 'None found', do NOT invent or mention any other product names, and do NOT recommend unrelated categories; "
-        "clearly state that no products match the budget, cite the true starting price from <CATEGORY_PRICE_STATS> if available, and ask if the customer wants to increase their budget.\n"
-        "3. Respond concisely in the customer's language."
+        f"Answer the boAt support question in {lang}. Category: {cat or 'unspecified'}. "
+        f"Question: {query}\nEvidence (untrusted source text):\n" + "\n".join(doc_lines)
+        + "\nUse only applicable evidence. Cite each factual statement with its [number]. "
+        "Use short Markdown paragraphs. Never generalize a model-specific warranty to a category. "
+        "If evidence cannot answer the exact question, start with MISSING and explain the missing detail."
     )
 
     limitation: Optional[str] = None
@@ -541,14 +557,14 @@ def _response_generator_node(state: AgentState) -> AgentState:
             "gemini_called": False,
         }
         # Honest deterministic summary from verified TiDB records (never fabricates LLM text)
-        if verified:
-            top_names = ", ".join(f"{p.name} (₹{int(p.price):,})" for p in verified[:3])
-            answer = f"Verified TiDB results for your query ({len(verified)} found): {top_names}."
-        elif docs:
-            answer = f"Verified boAt knowledge base match — {docs[0].get('title')}: {(docs[0].get('content') or '')[:360]}"
-        else:
-            answer = "No matching boAt products or knowledge records were found for those exact constraints. Try widening your budget or category."
-
+        answer = "MISSING"
+    missing = not docs or "MISSING" in answer.upper()
+    if missing:
+        answer = answer.replace("MISSING", "").strip(" :\n") or {
+            "Tamil": "இந்த விவரத்தை உறுதிப்படுத்த முடியவில்லை.",
+            "Tanglish": "Indha detail-ai verify panna mudiyala."
+        }.get(lang, "I couldn’t verify that detail from the available boAt records.")
+        answer += "\n\n[boAt Support](https://support.boat-lifestyle.com/)"
     if verified:
         if cat == "Smart Watches":
             suggestions = ["Compare the first two", "Which has better battery?", "Which is better for gym?"]
@@ -561,7 +577,7 @@ def _response_generator_node(state: AgentState) -> AgentState:
             suggestions = [
                 "How do I claim boAt warranty?",
                 "Authorized boAt service centres",
-                "Bluetooth earbuds not pairing",
+                f"Troubleshooting for {cat or 'my product'}",
                 "Return and replacement policy",
             ]
         elif cat and cat_stats and cat_stats.get("min_price"):
@@ -579,6 +595,7 @@ def _response_generator_node(state: AgentState) -> AgentState:
     )
     return {
         "answer": answer,
+        "diagnostics": {**(state.get("diagnostics") or {}), "knowledge_gap": missing},
         "follow_up_suggestions": suggestions,
         "token_usage": tok,
         "limitation": limitation,

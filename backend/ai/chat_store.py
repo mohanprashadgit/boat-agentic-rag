@@ -1,6 +1,8 @@
 """Persistent customer chat storage, cached Gemini summaries, and real Customer Demand Analytics."""
 from __future__ import annotations
 
+import hashlib
+import re
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, Optional
@@ -31,7 +33,7 @@ def _now_iso() -> str:
 def _derive_status(res: ChatResponse) -> str:
     if res.response_type == "blocked":
         return "blocked"
-    if res.response_type == "zero_results":
+    if res.response_type == "zero_results" or res.diagnostics.get("knowledge_gap"):
         return "unresolved"
     if res.response_type in ("recommendation", "comparison", "details", "support"):
         return "completed"
@@ -92,10 +94,10 @@ def record_chat_turn(
             session_id=sid,
             role="user",
             content=req.message.strip()[:4000],
-            response_type=None,
+            response_type="gap_open" if res.diagnostics.get("knowledge_gap") else "evaluated",
             intent=res.intent,
             product_ids=list(req.selected_product_ids or []),
-            sources=[],
+            sources=[{"category": res.context.category or res.intent, "missing": req.message.strip()[:4000]}] if res.diagnostics.get("knowledge_gap") else [],
             created_at=now,
         )
     )
@@ -452,3 +454,27 @@ def get_customer_demand_analytics(
         "languages": [{"language": k, "count": v} for k, v in lang_counts.most_common()],
         "unresolved_queries": unresolved_sessions[:12],
     }
+
+def knowledge_gaps(db, gap_id=None, action=None):
+    from sqlalchemy import func
+    stmt = select(ChatMessageModel).where(ChatMessageModel.role == "user",
+        ChatMessageModel.response_type.in_(["gap_open", "gap_resolved", "gap_dismissed"])).order_by(ChatMessageModel.id)
+    rows = db.scalars(stmt.with_for_update() if action else stmt).all()
+    groups = {}
+    for row in rows:
+        meta = (row.sources or [{}])[0]
+        category = meta.get("category") or row.intent
+        normalized = " ".join(re.findall(r"[^\W_]+", row.content.casefold()))
+        key = hashlib.sha256(f"{category}|{normalized}".encode()).hexdigest()
+        if key == gap_id and action:
+            row.response_type = "gap_" + action
+        group = groups.setdefault(key, {"id": key, "frequency": 0, "category": category,
+            "missing": meta.get("missing") or row.content})
+        group.update(frequency=group["frequency"] + 1, timestamp=row.created_at, status=row.response_type[4:])
+    if action:
+        db.commit()
+    answered = db.scalar(select(func.count(ChatMessageModel.id)).where(
+        ChatMessageModel.role == "user", ChatMessageModel.response_type == "evaluated")) or 0
+    total = answered + len(rows)
+    return {"items": sorted(groups.values(), key=lambda g: g["timestamp"], reverse=True),
+            "unanswered": len(rows), "evaluated": total, "rate": round(100 * len(rows) / total, 1) if total else None}

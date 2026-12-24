@@ -187,6 +187,9 @@ export function ChatResults({
                         ? 'Out of stock'
                         : 'Stock not specified'}
                   </div>
+                  <dl>{Object.entries(p.specifications).slice(0, 2).map(([key, value]) => (
+                    <div key={key}><dt className="text-xs opacity-70">{key.replaceAll('_', ' ')}</dt><dd>{value}</dd></div>
+                  ))}</dl>
                   <p>{p.recommendation_reason}</p>
                   <div className="choice-actions">
                     <button onClick={() => expand(open === id ? '' : id)} aria-expanded={open === id}>

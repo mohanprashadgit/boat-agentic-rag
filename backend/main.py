@@ -839,6 +839,28 @@ async def sync_config(req: SyncConfigRequest, request: Request) -> dict[str, Any
     return configure_scheduler(enabled=req.enabled, interval_minutes=req.interval_minutes)
 
 
+@app.get("/api/admin/knowledge-gaps")
+def admin_knowledge_gaps(request: Request):
+    _require_admin_token(request)
+    from backend.ai.chat_store import knowledge_gaps
+    if SessionLocal is None:
+        raise HTTPException(503, "TiDB unavailable")
+    with SessionLocal() as db:
+        return knowledge_gaps(db)
+
+
+@app.patch("/api/admin/knowledge-gaps/{gap_id}/{action}")
+def review_knowledge_gap(request: Request, gap_id: str, action: str):
+    _require_admin_token(request)
+    if action not in {"resolved", "dismissed"}:
+        raise HTTPException(422, "Unknown action")
+    from backend.ai.chat_store import knowledge_gaps
+    if SessionLocal is None:
+        raise HTTPException(503, "TiDB unavailable")
+    with SessionLocal() as db:
+        return knowledge_gaps(db, gap_id, action)
+
+
 _DIST_DIR = Path("dist").resolve()
 if (_DIST_DIR / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=str(_DIST_DIR / "assets")), name="frontend-assets")
@@ -858,3 +880,4 @@ async def serve_spa(full_path: str):
         if index_file.is_file():
             return FileResponse(index_file)
     raise HTTPException(status_code=404, detail="Not Found")
+

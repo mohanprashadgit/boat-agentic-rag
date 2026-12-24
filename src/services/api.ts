@@ -747,3 +747,14 @@ export async function fetchCustomerDemandAnalytics(params: {
     return null
   }
 }
+
+export async function knowledgeGaps(id?: string, action?: 'resolved' | 'dismissed') {
+  const path = id && action ? `/${id}/${action}` : ''
+  const res = await fetch(`${API_BASE}/api/admin/knowledge-gaps${path}`, {
+    method: path ? 'PATCH' : 'GET', headers: adminAuthHeaders(),
+  })
+  if (!res.ok) throw new Error('Could not load knowledge gaps')
+  return await res.json() as {rate: number | null; evaluated: number; unanswered: number; items: {
+    id: string; missing: string; category: string; frequency: number; timestamp: string; status: string
+  }[]}
+}
