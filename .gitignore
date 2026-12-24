@@ -1,0 +1,51 @@
+# Dependencies & build
+node_modules/
+dist/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Large scraped datasets, media binaries & logs (Phase 2)
+scraped_data/raw/
+scraped_data/products/
+scraped_data/images/
+scraped_data/videos/
+scraped_data/models_3d/
+scraped_data/customer_care/
+scraped_data/delivery/
+scraped_data/policies/
+scraped_data/knowledge_base/
+scraped_data/documents/
+scraped_data/company/
+scraped_data/metadata/
+scraped_data/logs/
+scraped_data/exports/
+!scraped_data/README.md
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+*.secret
+
+# Downloaded models, caches & runtime files
+models/
+.cache/
+*.safetensors
+*.bin
+*.onnx
+*.pt
+*.pth
+*.log
+*.sqlite
+*.db
+review/
+graphify-out/cache/
+graphify-out/.graphify_*

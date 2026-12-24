@@ -1,0 +1,43 @@
+{
+  "phase": "Phase 4 — BGE-M3 Embeddings & Hybrid TiDB Vector Search",
+  "overall_completion_percent": 90,
+  "remaining_percent": 10,
+  "completed_tasks": [
+    "Phase 1 UI/UX & 3D Product Spotlight",
+    "Phase 2.1 & 2.2 Full boAt Website Crawl & Interactive UI",
+    "Phase 3 TiDB Cloud BOAT_RAG (5 tables, TLS, connection pool & 60s TTL cache)",
+    "Intelligent Chunking (backend/rag/chunking.py) for 1,066 products + variants & 2,223 knowledge docs (10,084 chunks)",
+    "Hardware Benchmark on i5-1155G7 (PyTorch CPU t=6 bs=16 max_seq=384 vs ONNX FP32/INT8 vs OpenVINO CPU/Iris Xe GPU)",
+    "Hybrid TiDB Vector Retrieval (VEC_COSINE_DISTANCE + SQL filter + RRF + Reranker) & 8-Query Evaluation Suite",
+    "Admin Vector, RAG Pipeline & Overview UI Upgrades + npm run build",
+    "Final Premium UI/UX Transformation (Unified Light/Dark Tokens, 10-Stage Sticky Scroll 3D Morphing Hero, Coral Mobile Hero, Explore/Details/Chatbot/Admin Studios Upgrades)",
+    "Phase 5 & Phase 6 Backend + Customer Chatbot SSE & Admin AI Studio Integration (gemini-3.5-flash-lite verified, LangGraph 9-agent workflow, streaming SSE, follow-ups, Stop/Retry, EN/TA/Tanglish)",
+    "Phase 7 Incremental Sync & APScheduler (backend/sync/scheduler.py, content-hash delta, price/stock skip re-embedding, obsolete chunk cleanup, /api/sync/* endpoints, AdminScrapingPage sync dashboard — inactive standby until Phase 4 completes)",
+    "Phase 8 Production Deployment & Security Prep (Dockerfile, .dockerignore, render.yaml, backend/storage/r2_sync.py, /api/health, mandatory production X-Admin-Token protection, README.md)",
+    "Pytest (18/18 passed), npm run build (2.15s, 0 errors), Playwright E2E (0 page errors, 0 overflow)",
+    "Structured Gemini shopping intent, LangGraph clarification, complete category and variant checks, in-chat comparisons and Admin execution diagnostics",
+    "Natural boAt AI Sales Assistant upgrade (backend/ai/sales.py, 16-category discovery, value-first ranking, Deal Stock dedup, spec sanitization, optional ₹200-₹500 upgrade flow, animated preference chips & requirement summary UI)"
+  ],
+  "current_running_task": "task-993: BAAI/bge-m3 1024-dim batch embedding generation into BOAT_RAG.embeddings (resumable content_hash checkpointing)",
+  "pending_tasks": [
+    "Complete remaining BGE-M3 chunks in task-993 and run final 8-query Hybrid RAG evaluation"
+  ],
+  "blocked_tasks": [],
+  "testing_progress": {
+    "pytest": "65 passed, 2 existing FastAPI deprecation warnings",
+    "npm_build": "Passed. Main bundle size warning.",
+    "playwright": "verified Customer (/, /explore, /compare) & Admin (/admin, /admin/database, /admin/pipeline) with 0 console/page errors",
+    "storefront_ui": {
+      "build": "passed",
+      "browser": "Playwright at 1440, 820 and 390 px. Live app and local catalog export. Screenshots in review/.",
+      "rotation": "3998 ms measured in Catalog. Continuous category scroll, pause, resume and selected category verified.",
+      "chat": "Gemini structured intent and grounded LangGraph shopping on port 8001. Port 8000 left running."
+    },
+    "shopping_validation": {
+      "queries": "37 parameterized cases plus conversation, variant, comparison and hybrid eligibility tests",
+      "browser": "Playwright 320, 390, 820, 1440 and 1920 px. Live chat, comparison and Admin trace verified.",
+      "evidence": "review/intelligence/index.html",
+      "limits": "No live vector run. Hybrid reranking exercised with injected candidate IDs."
+    }
+  }
+}

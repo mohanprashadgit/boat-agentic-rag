@@ -1,0 +1,657 @@
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from collections import defaultdict, deque
+from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, Field
+
+from backend.ai.config import get_public_ai_status
+from backend.ai.graph import AGENTS_REGISTRY, get_workflow_definition, run_agent_workflow
+from backend.ai.schemas import AgentTestRequest, ChatRequest, ChatResponse
+from backend.sync.scheduler import configure_scheduler, get_sync_status, run_incremental_sync
+
+from backend.db.database import SessionLocal, is_tidb_configured
+from backend.db.repository import (
+    get_database_status,
+    inspect_table_records,
+    invalidate_repository_cache,
+    query_categories,
+    query_knowledge,
+    query_knowledge_by_id,
+    query_media,
+    query_product_by_id,
+    query_products,
+)
+from backend.rag.embedder import (
+    get_embedding_progress,
+    request_stop_embedding,
+    run_embedding_pipeline,
+)
+from backend.rag.retriever import (
+    evaluate_retrieval,
+    get_vector_stats,
+    hybrid_search,
+    invalidate_vector_stats_cache,
+)
+from backend.scraper.runner import scrape_manager
+from backend.scraper.storage import SCRAPED_ROOT, read_jsonl
+
+app = FastAPI(
+    title="boAt Agentic RAG — Phase 2 Scraping & Data API",
+    version="0.2.0",
+)
+
+_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+if os.getenv("FRONTEND_ORIGIN"):
+    _origins.append(os.environ["FRONTEND_ORIGIN"])
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class StartScrapeRequest(BaseModel):
+    max_products: int = Field(default=0, ge=0, le=5000)
+    max_support: int = Field(default=0, ge=0, le=1000)
+
+
+def _read_json(path: Path, default: Any) -> Any:
+    if not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _require_admin_token(request: Request) -> None:
+    expected = (os.getenv("ADMIN_API_TOKEN") or "").strip()
+    is_prod = (os.getenv("APP_ENV") or "").lower() == "production" or bool(os.getenv("RENDER"))
+    if not expected:
+        if is_prod:
+            raise HTTPException(
+                status_code=503,
+                detail="ADMIN_API_TOKEN must be configured in production.",
+            )
+        return
+    provided = (request.headers.get("X-Admin-Token") or "").strip()
+    if provided != expected:
+        raise HTTPException(status_code=403, detail="Invalid or missing X-Admin-Token")
+
+
+@app.get("/api/health")
+async def health_check() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "tidb_configured": is_tidb_configured(),
+        "ai": get_public_ai_status(),
+    }
+
+
+@app.post("/api/scraping/start")
+async def start_scraping(request: Request, req: Optional[StartScrapeRequest] = None) -> dict[str, Any]:
+    _require_admin_token(request)
+    cfg = req or StartScrapeRequest()
+    status = scrape_manager.start(max_products=cfg.max_products, max_support=cfg.max_support)
+    return status.model_dump()
+
+
+@app.post("/api/scraping/pause")
+async def pause_scraping(request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    return scrape_manager.pause().model_dump()
+
+
+@app.post("/api/scraping/resume")
+async def resume_scraping(request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    return scrape_manager.resume().model_dump()
+
+
+@app.post("/api/scraping/stop")
+async def stop_scraping(request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    return scrape_manager.stop().model_dump()
+
+
+@app.get("/api/scraping/status")
+async def get_scraping_status() -> dict[str, Any]:
+    return scrape_manager.status.model_dump()
+
+
+@app.get("/api/scraping/logs")
+async def get_scraping_logs(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, Any]:
+    log_path = SCRAPED_ROOT / "logs" / "scraping.log"
+    lines: list[str] = []
+    if log_path.exists():
+        lines = log_path.read_text(encoding="utf-8", errors="ignore").splitlines()[-limit:]
+    return {"logs": lines, "failed_urls": read_jsonl(SCRAPED_ROOT / "logs" / "failed_urls.jsonl")}
+
+
+@app.get("/api/scraping/summary")
+async def get_scraping_summary() -> dict[str, Any]:
+    return _read_json(SCRAPED_ROOT / "metadata" / "scrape_summary.json", scrape_manager.status.model_dump())
+
+
+@app.get("/api/scraping/coverage")
+async def get_scraping_coverage() -> dict[str, Any]:
+    return _read_json(SCRAPED_ROOT / "metadata" / "coverage_report.json", {})
+
+
+@app.get("/api/products")
+async def list_products(
+    category: Optional[str] = None,
+    q: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
+    in_stock: Optional[bool] = None,
+    min_rating: Optional[float] = None,
+    limit: int = Query(default=1200, ge=1, le=2000),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            res = query_products(
+                db,
+                category=category,
+                q=q,
+                min_price=min_price,
+                max_price=max_price,
+                in_stock=in_stock,
+                min_rating=min_rating,
+                limit=limit,
+                offset=offset,
+            )
+            if res["total"] > 0 or q or (category and category.lower() != "all"):
+                return res
+        finally:
+            db.close()
+
+    items = read_jsonl(SCRAPED_ROOT / "products" / "products.jsonl")
+    if category and category.lower() != "all":
+        items = [p for p in items if str(p.get("category", "")).lower() == category.lower()]
+    if q:
+        ql = q.lower()
+        items = [
+            p
+            for p in items
+            if ql in str(p.get("name", "")).lower()
+            or ql in str(p.get("description", "")).lower()
+            or ql in str(p.get("category", "")).lower()
+        ]
+    return {"total": len(items), "products": items[offset : offset + limit]}
+
+
+@app.get("/api/products/{product_id}")
+async def get_product(product_id: str) -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            found = query_product_by_id(db, product_id)
+            if found:
+                return found
+        finally:
+            db.close()
+
+    items = read_jsonl(SCRAPED_ROOT / "products" / "products.jsonl")
+    for p in items:
+        if p.get("product_id") == product_id:
+            return p
+    raise HTTPException(status_code=404, detail="Product not found")
+
+
+@app.get("/api/categories")
+async def list_categories() -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            cats = query_categories(db)
+            if cats:
+                return {"categories": cats}
+        finally:
+            db.close()
+    cats = _read_json(SCRAPED_ROOT / "products" / "categories.json", [])
+    return {"categories": cats}
+
+
+def _all_knowledge() -> list[dict[str, Any]]:
+    return (
+        read_jsonl(SCRAPED_ROOT / "knowledge_base" / "faqs.jsonl")
+        + read_jsonl(SCRAPED_ROOT / "policies" / "policies.jsonl")
+        + read_jsonl(SCRAPED_ROOT / "knowledge_base" / "product_guides.jsonl")
+    )
+
+
+@app.get("/api/knowledge")
+async def list_knowledge(
+    doc_type: Optional[str] = None,
+    q: Optional[str] = None,
+) -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            res = query_knowledge(db, doc_type=doc_type, q=q)
+            if res["total"] > 0 or q or doc_type:
+                return res
+        finally:
+            db.close()
+
+    docs = _all_knowledge()
+    if doc_type:
+        docs = [d for d in docs if str(d.get("document_type", "")).lower() == doc_type.lower()]
+    if q:
+        ql = q.lower()
+        docs = [
+            d
+            for d in docs
+            if ql in str(d.get("title", "")).lower() or ql in str(d.get("content", "")).lower()
+        ]
+    return {"total": len(docs), "documents": docs}
+
+
+@app.get("/api/knowledge/{document_id}")
+async def get_knowledge(document_id: str) -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            found = query_knowledge_by_id(db, document_id)
+            if found:
+                return found
+        finally:
+            db.close()
+    for d in _all_knowledge():
+        if d.get("document_id") == document_id:
+            return d
+    raise HTTPException(status_code=404, detail="Knowledge document not found")
+
+
+@app.get("/api/customer-care")
+async def get_customer_care() -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            res = query_knowledge(db, doc_type="customer_care")
+            if res["total"] > 0:
+                return {"records": [d.get("metadata") or d for d in res["documents"]]}
+        finally:
+            db.close()
+    return {"records": _read_json(SCRAPED_ROOT / "customer_care" / "contacts.json", [])}
+
+
+@app.get("/api/service-centers")
+async def get_service_centers() -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            res = query_knowledge(db, doc_type="service_center")
+            if res["total"] > 0:
+                return {"total": res["total"], "service_centers": [d.get("metadata") or d for d in res["documents"]]}
+        finally:
+            db.close()
+    centres = read_jsonl(SCRAPED_ROOT / "customer_care" / "service_centers.jsonl")
+    return {"total": len(centres), "service_centers": centres}
+
+
+@app.get("/api/policies")
+async def get_policies() -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            res = query_knowledge(db, doc_type="policy")
+            if res["total"] > 0:
+                return {"total": res["total"], "policies": res["documents"]}
+        finally:
+            db.close()
+    pols = read_jsonl(SCRAPED_ROOT / "policies" / "policies.jsonl")
+    return {"total": len(pols), "policies": pols}
+
+
+@app.get("/api/delivery/policies")
+async def get_delivery_policies() -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            res = query_knowledge(db, doc_type="delivery")
+            if res["total"] > 0:
+                return {"total": res["total"], "policies": res["documents"]}
+        finally:
+            db.close()
+    pols = [
+        p
+        for p in read_jsonl(SCRAPED_ROOT / "policies" / "policies.jsonl")
+        if p.get("document_type") == "delivery"
+        or "shipping" in str(p.get("source_url", "")).lower()
+        or "delivery" in str(p.get("title", "")).lower()
+    ]
+    return {"total": len(pols), "policies": pols}
+
+
+@app.get("/api/media")
+async def list_media(product_id: Optional[str] = None) -> dict[str, Any]:
+    if is_tidb_configured() and SessionLocal is not None:
+        db = SessionLocal()
+        try:
+            imgs = query_media(db, product_id=product_id)
+            if imgs:
+                return {"total": len(imgs), "images": imgs}
+        finally:
+            db.close()
+    imgs = read_jsonl(SCRAPED_ROOT / "images" / "image_mapping.jsonl")
+    return {"total": len(imgs), "images": imgs}
+
+
+@app.get("/api/database/status")
+async def database_status() -> dict[str, Any]:
+    return get_database_status()
+
+
+@app.get("/api/database/table/{table_name}")
+async def database_table_records(
+    table_name: str,
+    request: Request,
+    q: Optional[str] = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    _require_admin_token(request)
+    return inspect_table_records(table_name, q=q, limit=limit, offset=offset)
+
+
+@app.get("/api/media/{subpath:path}")
+async def serve_media(subpath: str) -> FileResponse:
+    images_root = (SCRAPED_ROOT / "images").resolve()
+    rel = subpath.removeprefix("images/")
+    target = (images_root / rel).resolve()
+    if not target.is_relative_to(images_root) or not target.is_file():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    return FileResponse(target)
+
+
+@app.get("/api/urls")
+async def list_discovered_urls(
+    status: Optional[str] = None,
+    limit: int = Query(default=200, ge=1, le=2000),
+) -> dict[str, Any]:
+    rows = read_jsonl(SCRAPED_ROOT / "raw" / "url_registry.jsonl")
+    if status and status.lower() != "all":
+        rows = [r for r in rows if str(r.get("status", "")).lower() == status.lower()]
+    return {"total": len(rows), "urls": rows[:limit]}
+
+
+@app.get("/api/exports")
+async def list_tidb_exports() -> dict[str, Any]:
+    exports_dir = SCRAPED_ROOT / "exports"
+    files = [
+        "tidb_products.jsonl",
+        "tidb_variants.jsonl",
+        "tidb_media.jsonl",
+        "tidb_knowledge.jsonl",
+        "tidb_service_centers.jsonl",
+        "rag_documents.jsonl",
+    ]
+    summary = []
+    for fname in files:
+        fpath = exports_dir / fname
+        rows = read_jsonl(fpath)
+        summary.append({
+            "file": fname,
+            "records": len(rows),
+            "size_bytes": fpath.stat().st_size if fpath.exists() else 0,
+            "sample": rows[:2],
+        })
+    return {"exports": summary}
+
+
+class RagSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1)
+    mode: str = "hybrid"  # hybrid | semantic | sql
+    rerank: bool = True
+    source_table: Optional[str] = None
+    category: Optional[str] = None
+    doc_type: Optional[str] = None
+    min_price: Optional[float] = None
+    max_price: Optional[float] = None
+    in_stock: Optional[bool] = None
+    min_rating: Optional[float] = None
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class EmbedStartRequest(BaseModel):
+    batch_size: int = Field(default=32, ge=4, le=128)
+    source_filter: Optional[str] = "all"
+    force_rebuild: bool = False
+
+
+@app.get("/api/rag/stats")
+async def rag_stats(refresh: bool = False) -> dict[str, Any]:
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        return get_vector_stats(db, force_refresh=refresh)
+    finally:
+        db.close()
+
+
+@app.get("/api/rag/embed/status")
+async def rag_embed_status() -> dict[str, Any]:
+    return get_embedding_progress()
+
+
+@app.on_event("startup")
+async def _warmup_tidb_pool() -> None:
+    def _warm() -> None:
+        if is_tidb_configured() and SessionLocal is not None:
+            try:
+                get_database_status()
+                db = SessionLocal()
+                try:
+                    query_categories(db)
+                    query_products(db, limit=1500)
+                    query_knowledge(db)
+                finally:
+                    db.close()
+            except Exception:
+                pass
+
+    threading.Thread(target=_warm, daemon=True).start()
+
+
+@app.post("/api/rag/embed/start")
+async def rag_embed_start(req: EmbedStartRequest, request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    prog = get_embedding_progress()
+    if prog.get("state") in ("loading_model", "running"):
+        return {"started": False, "message": "Embedding job already running", "status": prog}
+
+    def _runner() -> None:
+        try:
+            run_embedding_pipeline(
+                batch_size=req.batch_size,
+                source_filter=req.source_filter,
+                force_rebuild=req.force_rebuild,
+            )
+            invalidate_vector_stats_cache()
+            invalidate_repository_cache()
+        except Exception:
+            pass
+
+    threading.Thread(target=_runner, daemon=True).start()
+    return {"started": True, "status": get_embedding_progress()}
+
+
+@app.post("/api/rag/embed/stop")
+async def rag_embed_stop(request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    request_stop_embedding()
+    return {"stopping": True, "status": get_embedding_progress()}
+
+
+@app.post("/api/rag/search")
+async def rag_search(req: RagSearchRequest) -> dict[str, Any]:
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        return hybrid_search(
+            db,
+            req.query,
+            mode=req.mode,
+            rerank=req.rerank,
+            source_table=req.source_table,
+            category=req.category,
+            doc_type=req.doc_type,
+            min_price=req.min_price,
+            max_price=req.max_price,
+            in_stock=req.in_stock,
+            min_rating=req.min_rating,
+            limit=req.limit,
+        )
+    finally:
+        db.close()
+
+
+@app.get("/api/rag/evaluate")
+async def rag_evaluate() -> dict[str, Any]:
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        return evaluate_retrieval(db)
+    finally:
+        db.close()
+
+
+# =========================================================
+# Phase 5: Gemini Flash + LangGraph Agentic RAG Endpoints
+# =========================================================
+_CHAT_RATE_LOCK = threading.Lock()
+_CHAT_RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_CHAT_RATE_LIMIT_PER_MIN = 30
+
+
+def _check_rate_limit(client_ip: str) -> None:
+    now = time.monotonic()
+    with _CHAT_RATE_LOCK:
+        bucket = _CHAT_RATE_BUCKETS[client_ip]
+        while bucket and now - bucket[0] > 60.0:
+            bucket.popleft()
+        if len(bucket) >= _CHAT_RATE_LIMIT_PER_MIN:
+            raise HTTPException(status_code=429, detail="Rate limit exceeded. Please wait a moment.")
+        bucket.append(now)
+
+
+@app.get("/api/ai/status")
+async def ai_status() -> dict[str, Any]:
+    return get_public_ai_status()
+
+
+@app.get("/api/agents/status")
+async def agents_status() -> dict[str, Any]:
+    return {"agents": AGENTS_REGISTRY, "ai_status": get_public_ai_status()}
+
+
+@app.get("/api/agents/workflow")
+async def agents_workflow() -> dict[str, Any]:
+    return get_workflow_definition()
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+async def chat_endpoint(req: ChatRequest, request: Request) -> ChatResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    _check_rate_limit(client_ip)
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        return run_agent_workflow(db, req)
+    finally:
+        db.close()
+
+
+@app.post("/api/chat/stream")
+async def chat_stream_endpoint(req: ChatRequest, request: Request) -> StreamingResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    _check_rate_limit(client_ip)
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+
+    def _event_gen():
+        db = SessionLocal()
+        try:
+            res = run_agent_workflow(db, req)
+            for step in res.execution_timeline:
+                yield f"event: step\ndata: {step.model_dump_json()}\n\n"
+            yield f"event: final\ndata: {res.model_dump_json()}\n\n"
+        finally:
+            db.close()
+
+    return StreamingResponse(_event_gen(), media_type="text/event-stream")
+
+
+@app.post("/api/agents/test", response_model=ChatResponse)
+async def agents_test_endpoint(req: AgentTestRequest, request: Request) -> ChatResponse:
+    _require_admin_token(request)
+    client_ip = request.client.host if request.client else "unknown"
+    _check_rate_limit(client_ip)
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        return run_agent_workflow(db, ChatRequest(message=req.query, history=req.history))
+    finally:
+        db.close()
+
+
+# =========================================================
+# Phase 7: Automatic Incremental Data Synchronization
+# =========================================================
+class SyncConfigRequest(BaseModel):
+    enabled: Optional[bool] = None
+    interval_minutes: Optional[int] = Field(default=None, ge=15, le=10080)
+
+
+class SyncNowRequest(BaseModel):
+    sample_limit: int = Field(default=10, ge=1, le=50)
+
+
+@app.get("/api/sync/status")
+async def sync_status() -> dict[str, Any]:
+    return get_sync_status()
+
+
+@app.post("/api/sync/now")
+async def sync_now(req: SyncNowRequest, request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    return run_incremental_sync(sample_limit=req.sample_limit)
+
+
+@app.post("/api/sync/pause")
+async def sync_pause(request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    return configure_scheduler(enabled=False)
+
+
+@app.post("/api/sync/resume")
+async def sync_resume(request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    return configure_scheduler(enabled=True)
+
+
+@app.put("/api/sync/config")
+async def sync_config(req: SyncConfigRequest, request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    return configure_scheduler(enabled=req.enabled, interval_minutes=req.interval_minutes)
