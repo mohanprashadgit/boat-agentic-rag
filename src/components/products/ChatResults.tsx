@@ -3,12 +3,15 @@ import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Check, Plus, ChevronDown } from 'lucide-react'
 import { Photo } from './Photo'
+import { ProductDetailChatCard } from './ProductDetailChatCard'
 import { formatINR } from '@/lib/utils'
 
 export type Choice = {
   product_id: string
   name: string
   price: number
+  original_price?: number
+  discount_percentage?: number
   in_stock: boolean | null
   variant_id?: string
   variant_title?: string
@@ -18,6 +21,10 @@ export type Choice = {
   specifications: Record<string, string>
   recommendation_reason?: string
   fit_label?: string
+  description?: string
+  warranty?: string
+  gallery_images?: string[]
+  variants?: { variant_id?: string; title?: string; color?: string }[]
 }
 export type Analysis = {
   rows: { label: string; values: Record<string, string> }[]
@@ -47,17 +54,22 @@ function Picture({ p }: { p: Choice }) {
 export function ChatResults({
   items,
   analysis,
+  isDetails,
   selected,
   toggle,
 }: {
   items: Choice[]
   analysis?: Analysis
+  isDetails?: boolean
   selected: string[]
   toggle: (id: string) => void
 }) {
   const [more, show] = useState(false)
   const [open, expand] = useState('')
   const [diff, filter] = useState(false)
+  if (isDetails && items.length === 1 && !analysis) {
+    return <ProductDetailChatCard item={items[0]} selected={selected} toggle={toggle} />
+  }
   if (analysis) {
     const rows = analysis.rows.filter((r) => !diff || new Set(Object.values(r.values)).size > 1)
     return (

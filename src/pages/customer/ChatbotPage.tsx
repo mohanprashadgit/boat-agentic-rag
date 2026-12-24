@@ -194,6 +194,7 @@ export function ChatbotPage() {
         ? `${apiRes.answer}\n\n> **Note:** ${apiRes.limitation}`
         : apiRes.answer,
       isError: Boolean(apiRes.error),
+      responseType: apiRes.response_type,
       context: apiRes.context,
       choices: apiRes.products,
       analysis: apiRes.comparison?.rows ? apiRes.comparison : undefined,
@@ -565,6 +566,7 @@ export function ChatbotPage() {
                     <ChatResults
                       items={msg.choices}
                       analysis={msg.analysis}
+                      isDetails={msg.responseType === 'details'}
                       selected={selected}
                       toggle={toggle}
                     />

@@ -339,3 +339,63 @@ def test_chat_persistence_summary_analytics_and_delete():
     assert chat_store.delete_conversation(db, "s-1") is True
     assert chat_store.get_admin_conversation(db, "s-1") is None
     db.close()
+
+
+def test_memory_compare_all_and_use_case_retention(monkeypatch):
+    # Ensure 3+ headphones are returned and "compare all three" compares all 3
+    r1 = ask("headphones under 2500")
+    assert len(r1.products) >= 3
+    r2 = ask("compare all three", r1)
+    assert r2.response_type == "comparison"
+    assert r2.comparison is not None
+    assert len(r2.comparison.products) == 3
+
+    # Water-resistant watch -> gym and office wear retains watch + water_resistance without restarting gift discovery
+    w1 = ask("Water-resistant watch")
+    assert w1.context.category == W
+    assert "water_resistance" in w1.context.features
+    w2 = ask("gym and office wear", w1)
+    assert w2.context.category == W
+    assert "water_resistance" in w2.context.features
+    assert w2.context.occasion is None
+    assert w2.context.recipient is None
+
+
+def test_product_details_routing_ignores_prior_budget_and_category():
+    r1 = ask("Smart Watches under 1000")
+    assert r1.context.category == W
+    assert r1.context.max_price == 1000
+
+    # Asking about a higher-priced watch or different-category model should route to PRODUCT_DETAILS
+    r2 = graph.run_agent_workflow(
+        None,
+        ChatRequest(message="tell me about Rockerz 450", context=r1.context),
+    )
+    assert r2.response_type == "details"
+    assert len(r2.products) == 1
+    assert r2.products[0].product_id == "h1"
+    # Previous budget constraint is preserved for future recommendation turns
+    assert r2.context.max_price == 1000
+
+    # Fuzzy / Tanglish "pathi sollu" also routes to PRODUCT_DETAILS
+    r3 = graph.run_agent_workflow(
+        None,
+        ChatRequest(message="Smartwatch Gold pathi sollu", context=r1.context),
+    )
+    assert r3.response_type == "details"
+    assert len(r3.products) == 1
+    assert r3.products[0].product_id == "more"
+
+
+def test_smart_follow_ups_context_aware():
+    r_rec = ask("Smart Watches under 2000")
+    assert 3 <= len(r_rec.follow_up_suggestions) <= 5
+
+    r_det = graph.run_agent_workflow(
+        None,
+        ChatRequest(message="tell me about Smartwatch Delta", context=r_rec.context),
+    )
+    assert r_det.response_type == "details"
+    assert 3 <= len(r_det.follow_up_suggestions) <= 5
+    assert any("warranty" in s.lower() or "compare" in s.lower() or "similar" in s.lower() for s in r_det.follow_up_suggestions)
+

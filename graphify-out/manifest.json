@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "src/data/chatMock.ts": {
-    "mtime": 1798123086.528515,
-    "seen": 1798123546.068146,
-    "ast_hash": "fbdb7db00e918c1bbcd5c36aad6dcb5b",
+    "mtime": 1798139895.1776242,
+    "seen": 1798140747.6997774,
+    "ast_hash": "f2077f7aaff2357205efa26716479c77",
     "semantic_hash": ""
   },
   "src/data/products.ts": {
@@ -150,9 +150,9 @@
     "semantic_hash": ""
   },
   "src/pages/customer/ChatbotPage.tsx": {
-    "mtime": 1798139256.8153062,
-    "seen": 1798139354.6455262,
-    "ast_hash": "a867070e706bd68eee6010076ff14f0c",
+    "mtime": 1798139895.7145083,
+    "seen": 1798140747.6999867,
+    "ast_hash": "d0b3a02a519f314610bd193e99907814",
     "semantic_hash": ""
   },
   "src/pages/customer/ComparePage.tsx": {
@@ -468,9 +468,9 @@
     "semantic_hash": ""
   },
   "src/components/products/Discovery.tsx": {
-    "mtime": 1798119151.3981638,
-    "seen": 1798120088.3805215,
-    "ast_hash": "05ad0ed1011f90823b2b87cfbf68af45",
+    "mtime": 1798139894.6631181,
+    "seen": 1798140747.6996598,
+    "ast_hash": "bfbb3e908a02b076f1beed3fd25cbc65",
     "semantic_hash": ""
   },
   "src/components/products/Photo.tsx": {
@@ -582,21 +582,21 @@
     "semantic_hash": ""
   },
   "backend/ai/graph.py": {
-    "mtime": 1798139148.6374414,
-    "seen": 1798139354.645329,
-    "ast_hash": "f7a505eb50e205618f138bb0be3f09f5",
+    "mtime": 1798140040.601955,
+    "seen": 1798140747.6993523,
+    "ast_hash": "02d8be2ee16f331b7dc7bff41d298274",
     "semantic_hash": ""
   },
   "backend/ai/schemas.py": {
-    "mtime": 1798139119.593377,
-    "seen": 1798139354.6453328,
-    "ast_hash": "1940a502478f2280ef7e55a084072c01",
+    "mtime": 1798139853.5723991,
+    "seen": 1798140747.6993732,
+    "ast_hash": "50f9f798d187e58c453a732d817a7002",
     "semantic_hash": ""
   },
   "backend/ai/shopping.py": {
-    "mtime": 1798139148.4213583,
-    "seen": 1798139354.6453347,
-    "ast_hash": "188c8e073b74f4c650a8951f153795fd",
+    "mtime": 1798140340.832019,
+    "seen": 1798140747.6993842,
+    "ast_hash": "78bceee3ba212b954e572d1a7b366ef2",
     "semantic_hash": ""
   },
   "backend/ai/tools.py": {
@@ -624,9 +624,9 @@
     "semantic_hash": ""
   },
   "src/components/products/ChatResults.tsx": {
-    "mtime": 1798133149.6268923,
-    "seen": 1798139354.6454184,
-    "ast_hash": "e45d238e7f829d6504a442423a74d30a",
+    "mtime": 1798139894.158247,
+    "seen": 1798140747.6996396,
+    "ast_hash": "cd2a6abcaa56197167313a34afc157ab",
     "semantic_hash": ""
   },
   "src/conversation.css": {
@@ -648,21 +648,21 @@
     "semantic_hash": ""
   },
   "tests/test_shopping.py": {
-    "mtime": 1798139266.5649698,
-    "seen": 1798139354.6455572,
-    "ast_hash": "73f249f3a29dbe7fd7a47861f87c4ef3",
+    "mtime": 1798140120.0354884,
+    "seen": 1798140747.700125,
+    "ast_hash": "71c41c869ffa81fac330a6ed6da44366",
     "semantic_hash": ""
   },
   "backend/ai/sales.py": {
-    "mtime": 1798123777.6765218,
-    "seen": 1798123813.48609,
-    "ast_hash": "9df2fb14361ab5d90a76dc313d47f0bf",
+    "mtime": 1798139854.0247068,
+    "seen": 1798140747.6993623,
+    "ast_hash": "b17ef5fc33e1ff21ede9ac3a4bb7651c",
     "semantic_hash": ""
   },
   "backend/ai/chat_store.py": {
-    "mtime": 1798139301.38728,
-    "seen": 1798139354.6453245,
-    "ast_hash": "137f07c5e5e2225f2e1afc52711c637e",
+    "mtime": 1798139449.8223674,
+    "seen": 1798140747.6993277,
+    "ast_hash": "1c3969bc6265747036b5100401de35f0",
     "semantic_hash": ""
   },
   "src/pages/admin/AdminCustomerIntelligencePage.tsx": {
@@ -675,6 +675,12 @@
     "mtime": 1798138033.136651,
     "seen": 1798139354.6455784,
     "ast_hash": "b8a553c34553804a5ef50343d6db6300",
+    "semantic_hash": ""
+  },
+  "src/components/products/ProductDetailChatCard.tsx": {
+    "mtime": 1798139893.7123563,
+    "seen": 1798140747.699688,
+    "ast_hash": "b688e67c4e1d84cc179a69692053a241",
     "semantic_hash": ""
   },
   "package-lock.json": {

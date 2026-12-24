@@ -71,6 +71,7 @@ class IntentDelta(BaseModel):
     skip_or_any: bool = False
     accept_upgrade: bool | None = None
     sort_cheapest: bool | None = None
+    product_name: str | None = None
 
 
 class ChatRequest(BaseModel):
@@ -103,6 +104,10 @@ class VerifiedProductCard(BaseModel):
     specifications: dict[str, Any] = Field(default_factory=dict)
     recommendation_reason: Optional[str] = None
     fit_label: Optional[str] = None
+    description: Optional[str] = None
+    warranty: Optional[str] = None
+    gallery_images: list[str] = Field(default_factory=list)
+    variants: list[dict[str, Any]] = Field(default_factory=list)
     last_verified_at: Optional[str] = None
 
 

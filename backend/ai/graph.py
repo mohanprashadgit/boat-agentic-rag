@@ -349,19 +349,26 @@ def _to_verified_card(p: dict[str, Any], reason: Optional[str] = None) -> Verifi
         specifications=dict(p.get("specifications") or {}),
         recommendation_reason=reason,
         fit_label=p.get("fit_label"),
+        description=(p.get("description") or "")[:360] or None,
+        warranty=p.get("warranty"),
+        gallery_images=list(p.get("gallery_images") or [])[:5],
+        variants=list(p.get("variants") or [])[:8],
         last_verified_at=p.get("last_verified_at") or p.get("scraped_at"),
     )
 
 
 def _verification_node(state: AgentState) -> AgentState:
     t0 = time.perf_counter()
-    max_p = state.get("max_price")
-    min_p = state.get("min_price")
+    bypass_budget = state.get("intent") == "product_specifications"
+    max_p = None if bypass_budget else state.get("max_price")
+    min_p = None if bypass_budget else state.get("min_price")
     verified: list[VerifiedProductCard] = []
     sources: list[SourceReference] = []
     timestamps: list[str] = []
 
     for p in state.get("raw_products") or []:
+        if len(verified) >= 6:
+            break
         price = p.get("price")
         if price is None:
             continue
@@ -550,7 +557,14 @@ def _response_generator_node(state: AgentState) -> AgentState:
         else:
             suggestions = ["Compare the first two", "Which one has ANC?", "Which is better for gym?"]
     else:
-        if cat and cat_stats and cat_stats.get("min_price"):
+        if intent in ("warranty_inquiry", "return_refund_inquiry", "delivery_policy", "service_centre_inquiry", "troubleshooting", "customer_support"):
+            suggestions = [
+                "How do I claim boAt warranty?",
+                "Authorized boAt service centres",
+                "Bluetooth earbuds not pairing",
+                "Return and replacement policy",
+            ]
+        elif cat and cat_stats and cat_stats.get("min_price"):
             min_p_int = int(cat_stats["min_price"])
             suggestions = [f"Show {cat} around ₹{min_p_int}", f"Show cheapest {cat} available"]
         else:

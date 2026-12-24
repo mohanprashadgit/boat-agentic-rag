@@ -41,7 +41,7 @@ ALIASES = {
     "Limited Edition": r"limited\s*edition",
 }
 FEATURES = {
-    "water_resistance": r"water\s*(?:resis|proof|repel)|sweat.?proof|தண்ணீர்|நீர்ப்புகா|நீர் எதிர்ப்பு|thanni|தண்ணி|நீர்த்",
+    "water_resistance": r"water[\s-]*(?:resis|proof|repel)|sweat.?proof|தண்ணீர்|நீர்ப்புகா|நீர் எதிர்ப்பு|thanni|தண்ணி|நீர்த்",
     "anc": r"\banc\b|active noise|noise cancel",
     "enc": r"\benc\b|\benx\b",
     "gps": r"\bgps\b", "heart_rate": r"heart.?rate|இதய துடிப்பு",
@@ -485,8 +485,18 @@ def resolve(state):
         or "ஒப்பிடு" in q
         or bool(ctx.product_ids and re.search("better battery|best battery|better for", q, re.I))
     )
-    details = delta.get("action") == "details" or bool(re.search(r"\b(details?|specs?|first one|second one)\b", q, re.I))
-    if (compare_flag or details) and (selected or ctx.product_ids):
+    model_mention = re.search(
+        r"\b(?:rockerz|airdopes|stone|wave|lunar|storm|cosmos|ultima|xtend|enigma|nirvana|aavante|bassheads|immortal|energyshroom|partypal)\s+[\w-]+",
+        q,
+        re.I,
+    )
+    details = (
+        delta.get("action") == "details"
+        or bool(delta.get("product_name"))
+        or bool(re.search(r"\b(details?|specs?|specifications?|pathi sollu|tell me about|about)\b", q, re.I))
+        or (bool(model_mention) and not compare_flag and not re.search(r"\b(under|below|between|compare|vs)\b", q, re.I))
+    )
+    if (compare_flag or details) and (selected or ctx.product_ids or model_mention or delta.get("product_name")):
         ctx.pending = None
     intent = (
         "clarification"
@@ -608,26 +618,24 @@ def verify(product, ctx, include_unavailable=False):
     }, None
 
 
-def retrieve(db, query, ctx, *, limit=6, ids=None, cheapest=False):
+def retrieve(db, query, ctx, *, limit=6, ids=None, cheapest=False, search_q=None):
     """Exhaust SQL pages before ranking. A vector result can only boost a verified ID."""
     ids = ids or []
     if ids:
         candidates = [tools.query_product_by_id(db, i) for i in ids]
+    elif search_q and db is not None:
+        page = tools.query_products(db, category=ctx.category, q=search_q, limit=60)
+        candidates = page.get("products", [])
     else:
         candidates = []
+        offset = 0
         while True:
-            page = tools.query_products(db, category=ctx.category, offset=len(candidates), limit=250)
+            page = tools.query_products(db, category=ctx.category, offset=offset, limit=250)
             rows = page.get("products", [])
             candidates.extend(rows)
-            if len(candidates) >= page["total"]:
+            offset += len(rows)
+            if offset >= page["total"] or not rows:
                 break
-            if not rows:
-                raise RuntimeError("Incomplete catalog page")
-    if not ids and len({p["product_id"] for p in candidates}) < page["total"]:
-        page = tools.query_products(db, category=ctx.category, offset=0, limit=page["total"])
-        candidates = page["products"]
-        if len({p["product_id"] for p in candidates}) != page["total"]:
-            raise RuntimeError("Incomplete catalog snapshot")
 
     rejects = Counter()
     eligible = {}
@@ -826,21 +834,46 @@ def specialist(state, comparison=False):
     named = comparison and not ids and (re.search(r"\bvs\b|versus", q) or models and " and " in q)
     if not ids and ctx.product_ids and not named and not models:
         if comparison:
-            n = 4 if "four" in q else 3 if "three" in q else 2
-            ids = ctx.product_ids[:n]
-        elif state["intent"] == "product_specifications" and re.search(r"first|second|third|fourth|details|this one|specs", q):
+            if "three" in q:
+                n = 3
+            elif "four" in q:
+                n = 4
+            elif re.search(r"\b(all|every|all of them|them|these)\b", q):
+                n = min(4, len(ctx.product_ids))
+            elif re.search(r"\b(first and third|1 and 3)\b", q) and len(ctx.product_ids) >= 3:
+                ids = [ctx.product_ids[0], ctx.product_ids[2]]
+                n = 0
+            else:
+                n = 2
+            if n:
+                ids = ctx.product_ids[:n]
+        elif state["intent"] == "product_specifications" and re.search(r"first|second|third|fourth|this one", q):
             i = next((i for i, key in enumerate(["first", "second", "third", "fourth"]) if key in q), 0)
             ids = ctx.product_ids[i : i + 1]
         elif re.search(r"which one|of these|among them", q):
             ids = ctx.product_ids
 
+    # Product-specific details lookup must NOT be blocked by previous budget/feature/category filters
+    lookup_ctx = ctx
+    search_q = None
+    if state["intent"] == "product_specifications" and (models or not ids):
+        lookup_ctx = ShoppingContext(category=None)
+        if models:
+            search_q = models[0]
+        else:
+            stop = {"tell", "me", "about", "pathi", "sollu", "details", "detail", "specs", "specification", "specifications", "features", "review", "price", "boat", "of", "the", "for", "and", "is", "this", "that"}
+            q_toks = [t for t in re.findall(r"[a-z0-9]+", q) if t not in stop and len(t) >= 2]
+            if q_toks:
+                search_q = " ".join(q_toks[:3])
+
     products, diag = retrieve(
         state["_db"],
         query,
-        ctx,
+        lookup_ctx,
         ids=ids,
-        limit=None if named or models else 4 if comparison else 6,
+        limit=None if named or models or state["intent"] == "product_specifications" else 4 if comparison else 6,
         cheapest=state.get("sort_cheapest"),
+        search_q=search_q,
     )
     if named:
         names = re.split(r"\bvs\b|versus| and ", q)
@@ -858,7 +891,28 @@ def specialist(state, comparison=False):
         products = chosen if len(chosen) == len(names) == len({p["product_id"] for p in chosen}) else []
     elif models and not ids:
         matches = [p for p in products if p["name"].lower().removeprefix("boat ") in q]
-        products = [max(matches, key=lambda p: len(p["name"]))] if matches else [p for p in products if models[0] in p["name"].lower()][:6]
+        if matches:
+            products = [max(matches, key=lambda p: len(p["name"]))]
+        else:
+            m_str = models[0]
+            fuzzy = [p for p in products if m_str in p["name"].lower()]
+            products = fuzzy[:1] if state["intent"] == "product_specifications" and len(fuzzy) >= 1 else fuzzy[:6]
+    elif state["intent"] == "product_specifications" and not ids:
+        # Generic model name lookup (e.g. "Smartwatch Gold pathi sollu", "tell me about Smartwatch Delta")
+        matches = [p for p in products if p["name"].lower().removeprefix("boat ") in q]
+        if matches:
+            products = [max(matches, key=lambda p: len(p["name"]))]
+        else:
+            stop = {"tell", "me", "about", "pathi", "sollu", "details", "detail", "specs", "specification", "specifications", "features", "review", "price", "boat", "of", "the", "for", "and", "is", "this", "that"}
+            q_toks = [t for t in re.findall(r"[a-z0-9]+", q) if t not in stop and len(t) >= 2]
+            scored = []
+            for p in products:
+                p_toks = set(re.findall(r"[a-z0-9]+", p["name"].lower()))
+                hits = sum(1 for t in q_toks if t in p_toks)
+                if hits:
+                    scored.append((hits, p))
+            scored.sort(key=lambda x: (-x[0], len(x[1]["name"])))
+            products = [scored[0][1]] if scored else products[:1]
 
     if comparison and (not 2 <= len(products) <= 4 or ids and len(products) != len(ids)):
         products = []
@@ -932,9 +986,13 @@ def response(state):
         )
         if conv_reply and conv_reply.split()[0].lower() not in answer.lower():
             answer = f"{conv_reply}\n\n{answer}"
-        chips = (["Yes, show upgrade", "Keep my budget"] if upgrade_offer and kind == "recommendation" else []) + (
-            ["Compare first two"] if len(cards) > 1 else []
-        ) + ["First one details", "Cheapest"]
+        chips = sales.smart_follow_ups(
+            ctx,
+            kind,
+            cards,
+            state["language"],
+            upgrade_offer=upgrade_offer if kind == "recommendation" else None,
+        )
 
     if kind == "zero_results" and state.get("diagnostics", {}).get("mode") == "selected_ids" and state["intent"] != "product_comparison":
         answer = "I couldn’t verify the requested details for that selection."

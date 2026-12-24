@@ -16,6 +16,7 @@ export interface ChatComparisonData {
 
 export interface ChatMessage {
   context?: Record<string,unknown>
+  responseType?: string
   choices?: import('@/components/products/ChatResults').Choice[]
   analysis?: import('@/components/products/ChatResults').Analysis
   preferenceChips?: { label: string; value: string; icon?: string }[]

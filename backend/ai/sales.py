@@ -693,10 +693,10 @@ def generate_sales_answer(
             + verdict_text
             + "\n\nINSTRUCTIONS:\n"
             "1. Respond warmly like a friendly boAt sales executive in the exact Customer Language (English, Tamil, or natural Tanglish).\n"
-            "2. Acknowledge the customer's preferences naturally.\n"
-            "3. Briefly explain WHY each product suits them, which requested features it satisfies, and any practical limitation.\n"
-            "4. MUST include the exact product name and price from <VERIFIED_PRODUCTS> with citation [1], [2], etc.\n"
-            "5. Never invent specs, discounts, or urgency. Keep it concise (3-6 short bullet/sentences)."
+            "2. Keep the opening concise (1-2 sentences) acknowledging preferences. Do NOT repeat full product descriptions above cards.\n"
+            "3. Briefly list each verified product on its own line with exact name, price, suitability reason, and citation [1], [2], etc.\n"
+            "4. For 'details' responses, also state clearly whether it meets the customer's previous budget/feature requirements, plus key pros and any unavailable specs.\n"
+            "5. Never invent specs, discounts, or urgency."
         )
         res = gemini_client.generate(prompt, temperature=0.3, max_output_tokens=550)
         tok.update(
@@ -746,3 +746,65 @@ def generate_sales_answer(
         else:
             out += f"\n\nNo pressure at all — if you're open to spending ₹{upgrade_offer['extra_cost']} more, **{upgrade_offer['name']}** adds {upgrade_offer['benefit']}. Would you like to compare it?"
     return out, tok
+
+
+def smart_follow_ups(
+    ctx: ShoppingContext,
+    kind: str,
+    cards: list[Any],
+    lang: str,
+    upgrade_offer: Optional[dict[str, Any]] = None,
+) -> list[str]:
+    """Generate 3-5 context-aware follow-up chips from actual conversation state."""
+    chips: list[str] = []
+    if upgrade_offer and kind == "recommendation":
+        chips.extend(["Yes, show upgrade", "Keep my budget"])
+
+    if kind == "details" and cards:
+        p = cards[0]
+        chips.extend([
+            f"Similar {p.category}" if p.category else "Similar products",
+            "Compare with alternatives",
+            "Battery & charging details",
+            "Available colours & warranty",
+        ])
+        return chips[:4]
+
+    if kind == "comparison":
+        return ["First one details", "Second one details", "Cheapest option", "Compare all"]
+
+    if len(cards) >= 3:
+        chips.append("Compare all")
+    elif len(cards) == 2:
+        chips.append("Compare both")
+
+    if cards:
+        chips.append("First one details")
+
+    cat = ctx.category or (cards[0].category if cards else None)
+    if cat == "Smart Watches":
+        if not ctx.dial_shape:
+            chips.append("Square dial" if lang != "Tamil" else "Square dial வாட்ச்")
+        if "amoled" not in ctx.features:
+            chips.append("AMOLED display")
+        if "bluetooth_calling" not in ctx.features:
+            chips.append("Bluetooth calling")
+    elif cat == "True Wireless Earbuds":
+        if "anc" not in ctx.features:
+            chips.append("With ANC")
+        if "gaming_latency" not in ctx.features:
+            chips.append("Low latency gaming")
+    elif cat == "Headphones":
+        if not ctx.connectivity:
+            chips.append("Wireless only")
+        if "anc" not in ctx.features:
+            chips.append("With ANC")
+    elif cat == "Power Banks":
+        chips.extend(["20,000mAh capacity", "Fast charging"])
+    elif cat in ("Wireless Speakers", "Party Speakers", "Soundbars"):
+        chips.extend(["Longest battery", "Water resistant"])
+
+    if not ctx.sort_cheapest and len(cards) > 1:
+        chips.append("Cheapest")
+
+    return list(dict.fromkeys(chips))[:4]
