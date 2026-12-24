@@ -62,6 +62,16 @@ app.add_middleware(
 )
 
 
+@app.get("/")
+async def root_status() -> dict[str, Any]:
+    return {
+        "service": "boAt Agentic RAG API",
+        "status": "ok",
+        "health": "/api/health",
+        "docs": "/docs",
+    }
+
+
 class StartScrapeRequest(BaseModel):
     max_products: int = Field(default=0, ge=0, le=5000)
     max_support: int = Field(default=0, ge=0, le=1000)
