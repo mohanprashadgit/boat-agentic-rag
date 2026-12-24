@@ -1,8 +1,42 @@
 from __future__ import annotations
 
+import re
 import threading
 import time
 from typing import Any, Optional
+
+_NON_PRODUCT_RE = re.compile(
+    r"subscription|membership|standalone crest|crest ai (?:pack|plan|\(test)|sizing kit|gift card|extended warranty|protection plan|service plan|software license|monthly plan",
+    re.I,
+)
+_WATCH_EXCLUDE_RE = re.compile(
+    r"\b(?:cable|charger|adapter|strap|dock|case|cover|pouch|earbud|airdope|headphone|speaker|earphone|ring|earpod)\b",
+    re.I,
+)
+_DEAL_STOCK_RE = re.compile(r"\s*\bdeal\s*stock\b", re.I)
+
+
+def _is_valid_catalog_item(p: ProductModel) -> bool:
+    head = (p.name or "").split("|")[0].lower()
+    if _NON_PRODUCT_RE.search(head):
+        return False
+    if p.category == "Smart Watches" and _WATCH_EXCLUDE_RE.search(head):
+        return False
+    return True
+
+
+def _effective_product_offer(p: ProductModel, variants: list[VariantModel]) -> tuple[Optional[float], Optional[bool]]:
+    if not variants:
+        return p.price, p.in_stock
+    in_stock_vars = [v for v in variants if v.in_stock is True and v.price is not None and v.price > 0]
+    if in_stock_vars:
+        best_v = min(in_stock_vars, key=lambda v: float(v.price))
+        return float(best_v.price), True
+    priced_vars = [v for v in variants if v.price is not None and v.price > 0]
+    if priced_vars:
+        best_v = min(priced_vars, key=lambda v: float(v.price))
+        return float(best_v.price), False if any(v.in_stock is False for v in variants) else p.in_stock
+    return p.price, p.in_stock
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
@@ -168,9 +202,38 @@ def query_products(
         for v in vrows:
             variants_by_pid.setdefault(v.product_id, []).append(v)
 
+    seen_models: dict[str, dict[str, Any]] = {}
+    ordered_products: list[dict[str, Any]] = []
+    for p in rows:
+        if not _is_valid_catalog_item(p):
+            continue
+        p_vars = variants_by_pid.get(p.product_id, [])
+        eff_price, eff_stock = _effective_product_offer(p, p_vars)
+        if min_price is not None and (eff_price is None or eff_price < min_price):
+            continue
+        if max_price is not None and (eff_price is None or eff_price > max_price):
+            continue
+        if in_stock is not None and eff_stock is not in_stock:
+            continue
+        item = _product_to_dict(p, p_vars)
+        item["price"] = eff_price
+        item["in_stock"] = eff_stock
+        base_key = f"{p.category}:{re.sub(r'[^a-z0-9]+', ' ', _DEAL_STOCK_RE.sub('', (p.name or '').split('|')[0].lower())).strip()}"
+        is_deal = bool(_DEAL_STOCK_RE.search(p.name or ""))
+        if base_key in seen_models:
+            prev = seen_models[base_key]
+            # Keep Deal Stock duplicate only if significantly cheaper (> ₹100)
+            if is_deal and eff_price is not None and prev["price"] is not None and eff_price < prev["price"] - 100:
+                idx = ordered_products.index(prev)
+                ordered_products[idx] = item
+                seen_models[base_key] = item
+            continue
+        seen_models[base_key] = item
+        ordered_products.append(item)
+
     res = {
-        "total": total,
-        "products": [_product_to_dict(p, variants_by_pid.get(p.product_id, [])) for p in rows],
+        "total": len(ordered_products) if offset == 0 and len(rows) < limit else total,
+        "products": ordered_products,
     }
     _cache_set(cache_key, res)
     return res

@@ -1,4 +1,4 @@
-import { type Product, type ProductCategory, MOCK_PRODUCTS } from '@/data/products'
+import { type Product, type ProductCategory } from '@/data/products'
 import { type KBDocument, KB_DOCUMENTS } from '@/data/adminMock'
 
 export interface BackendScrapeStatus {
@@ -93,8 +93,6 @@ export function mapBackendProduct(raw: Record<string, any>): Product {
   const gallery = remoteGallery.length > 0 ? remoteGallery : localGallery.length > 0 ? [primaryImg, ...localGallery] : [primaryImg]
 
   const specs = (raw.specifications && typeof raw.specifications === 'object') ? raw.specifications : {}
-  const price = typeof raw.price === 'number' ? raw.price : 999
-  const orig = typeof raw.original_price === 'number' && raw.original_price > price ? raw.original_price : Math.round(price * 2.2)
 
   const rawSpecs: Record<string, string> = {}
   for (const [k, v] of Object.entries(specs)) {
@@ -103,12 +101,12 @@ export function mapBackendProduct(raw: Record<string, any>): Product {
     }
   }
 
-  const mappedVariants = Array.isArray(raw.variants)
+  const mappedVariantsRaw = Array.isArray(raw.variants)
     ? raw.variants.map((v: any) => ({
         variant_id: String(v.variant_id || ''),
         sku: v.sku || null,
-        title: String(v.title || 'Default'),
-        color: v.color || null,
+        title: String(v.title || 'Default').trim(),
+        color: v.color ? String(v.color).trim() : null,
         price: typeof v.price === 'number' ? v.price : null,
         original_price: typeof v.original_price === 'number' ? v.original_price : null,
         in_stock: typeof v.in_stock === 'boolean' ? v.in_stock : null,
@@ -117,11 +115,41 @@ export function mapBackendProduct(raw: Record<string, any>): Product {
       }))
     : []
 
+  const seenVarLabels = new Set<string>()
+  const mappedVariants = mappedVariantsRaw.filter((v: any) => {
+    const label = (v.color || v.title || '').toLowerCase()
+    if (!label || seenVarLabels.has(label)) return false
+    seenVarLabels.add(label)
+    return true
+  })
+
+  const inStockVar = mappedVariants.filter((v: any) => v.in_stock === true && typeof v.price === 'number' && v.price > 0)
+  const pricedVar = mappedVariants.filter((v: any) => typeof v.price === 'number' && v.price > 0)
+  const effectivePrice =
+    inStockVar.length > 0
+      ? Math.min(...inStockVar.map((v: any) => v.price as number))
+      : typeof raw.price === 'number' && raw.price > 0
+        ? raw.price
+        : pricedVar.length > 0
+          ? Math.min(...pricedVar.map((v: any) => v.price as number))
+          : 999
+  const price = effectivePrice
+  const orig = typeof raw.original_price === 'number' && raw.original_price > price ? raw.original_price : Math.round(price * 2.2)
+  const effectiveInStock =
+    mappedVariants.length > 0
+      ? mappedVariants.some((v: any) => v.in_stock === true)
+      : raw.in_stock === true
+
+  const rawTitle = String(raw.name || raw.product_id)
+  const [cleanName, titleSub] = rawTitle.includes('|')
+    ? [rawTitle.split('|')[0].trim(), rawTitle.split('|').slice(1).join(' | ').trim()]
+    : [rawTitle.trim(), '']
+
   return {
     product_id: String(raw.product_id),
     sku: raw.sku || null,
-    name: String(raw.name || raw.product_id),
-    subtitle: String(raw.subcategory || `${cat} • Official Scraped`),
+    name: cleanName,
+    subtitle: String(raw.subcategory || titleSub || `${cat} • Official Catalog`),
     category: cat,
     subcategory: raw.subcategory || null,
     image_url: primaryImg,
@@ -131,7 +159,7 @@ export function mapBackendProduct(raw: Record<string, any>): Product {
     original_price: orig,
     rating: typeof raw.rating === 'number' ? raw.rating : 0,
     reviews_count: typeof raw.review_count === 'number' ? `${raw.review_count}` : 'N/A',
-    stock_status: raw.in_stock === false ? 'Out of Stock' : 'In Stock',
+    stock_status: effectiveInStock ? 'In Stock' : 'Out of Stock',
     specifications: {
       battery_life: String(specs.battery_life || 'Not Available'),
       bluetooth: String(specs.bluetooth_version || 'Not Available'),
@@ -186,18 +214,12 @@ export function mapBackendKnowledge(raw: Record<string, any>): KBDocument {
   }
 }
 
-export async function fetchScrapedProducts(): Promise<{ products: Product[]; isLive: boolean }> {
-  try {
-    const res = await fetch(`${API_BASE}/api/products?limit=1500`)
-    if (!res.ok) throw new Error('API unavailable')
-    const data = await res.json()
-    if (Array.isArray(data.products) && data.products.length > 0) {
-      return { products: data.products.map(mapBackendProduct), isLive: true }
-    }
-  } catch {
-    // Fallback to Phase 1 mock if backend is offline
-  }
-  return { products: MOCK_PRODUCTS, isLive: false }
+export async function fetchScrapedProducts(signal?: AbortSignal): Promise<{ products: Product[]; isLive: boolean }> {
+  const res = await fetch(`${API_BASE}/api/products?limit=1500`, { signal })
+  if (!res.ok) throw new Error(`Catalog API returned ${res.status}`)
+  const data = await res.json()
+  const rows = Array.isArray(data.products) ? data.products.map(mapBackendProduct) : []
+  return { products: rows, isLive: true }
 }
 
 export async function fetchScrapedKnowledge(): Promise<{ docs: KBDocument[]; isLive: boolean }> {

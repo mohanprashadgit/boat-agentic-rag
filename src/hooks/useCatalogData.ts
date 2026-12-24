@@ -1,24 +1,36 @@
 import { useEffect, useState } from 'react'
-import { MOCK_PRODUCTS, type Product } from '@/data/products'
+import { type Product } from '@/data/products'
 import { KB_DOCUMENTS, type KBDocument } from '@/data/adminMock'
 import { fetchScrapedKnowledge, fetchScrapedProducts, fetchScrapeStatus } from '@/services/api'
 
-// The shell and page subscribe together. Share only the in-flight request.
-let pending:ReturnType<typeof fetchScrapedProducts>|undefined
-function loadProducts(){
- return pending??=fetchScrapedProducts().finally(()=>{pending=undefined})
+let pendingReqId = 0
+let pendingPromise: Promise<{ products: Product[]; isLive: boolean; reqId: number }> | undefined
+
+function loadProducts() {
+  if (!pendingPromise) {
+    const reqId = ++pendingReqId
+    pendingPromise = fetchScrapedProducts()
+      .then((res) => ({ ...res, reqId }))
+      .catch(() => ({ products: [], isLive: false, reqId }))
+      .finally(() => {
+        pendingPromise = undefined
+      })
+  }
+  return pendingPromise
 }
 
 export function useCatalogData() {
-  const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS)
+  const [products, setProducts] = useState<Product[]>([])
   const [isLive, setIsLive] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
     let active = true
+    let latestReqId = 0
     const load = () => {
       loadProducts().then((res) => {
-        if (active) {
+        if (active && res.reqId >= latestReqId) {
+          latestReqId = res.reqId
           setProducts(res.products)
           setIsLive(res.isLive)
           setIsLoading(false)

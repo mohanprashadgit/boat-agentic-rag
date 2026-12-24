@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   List,
+  RotateCcw,
   Search,
   X,
   ZoomIn,
@@ -35,12 +36,13 @@ export function AdminCatalogPage() {
   const [activeSubView, setActiveSubView] = useState<'catalog' | 'media'>(initialTab)
   const [view, setView] = useState<'table' | 'grid'>('table')
   const [query, setQuery] = useState(searchParams.get('q') ?? '')
-  const [category, setCategory] = useState<'All' | ProductCategory>(
-    (searchParams.get('category') as ProductCategory) || 'All'
-  )
+  const initialCat = searchParams.get('category') as ProductCategory | null
+  const [categories, setCategories] = useState<ProductCategory[]>(initialCat && initialCat !== ('All' as any) ? [initialCat] : [])
+  const category: 'All' | ProductCategory = categories.length === 0 ? 'All' : categories[0]
   const [stockFilter, setStockFilter] = useState<'All' | 'In Stock' | 'Out of Stock'>(
     (searchParams.get('stock') as 'In Stock' | 'Out of Stock') || 'All'
   )
+  const [featureFilter, setFeatureFilter] = useState<string>('all')
   const [sortBy, setSortBy] = useState<'name' | 'price-asc' | 'price-desc' | 'rating'>('name')
   const [page, setPage] = useState(1)
   const [mediaPage, setMediaPage] = useState(1)
@@ -63,23 +65,33 @@ export function AdminCatalogPage() {
   }, [allProducts])
 
   const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
     const list = allProducts.filter((p) => {
-      if (category !== 'All' && p.category !== category) return false
+      if (categories.length > 0 && !categories.includes(p.category)) return false
       if (stockFilter !== 'All' && p.stock_status !== stockFilter) return false
+      if (featureFilter !== 'all') {
+        const blob = `${p.name} ${p.subtitle} ${p.description} ${JSON.stringify(p.specifications || {})} ${JSON.stringify(p.raw_specifications || {})}`.toLowerCase()
+        if (featureFilter === 'anc' && !/\banc\b|active noise/.test(blob)) return false
+        if (featureFilter === 'amoled' && !/\bamoled\b/.test(blob)) return false
+        if (featureFilter === 'calling' && !/bluetooth calling|bt calling/.test(blob)) return false
+        if (featureFilter === 'water' && !/\bipx?[1-9]|\bip6[78]\b|water\s*resis|sweat/.test(blob)) return false
+        if (featureFilter === 'gaming' && !/low latency|beast|gaming|\b[1-9]\d\s*ms\b/.test(blob)) return false
+      }
       if (
-        query.trim() &&
-        !p.name.toLowerCase().includes(query.toLowerCase()) &&
-        !p.product_id.toLowerCase().includes(query.toLowerCase())
+        q &&
+        !p.name.toLowerCase().includes(q) &&
+        !p.product_id.toLowerCase().includes(q) &&
+        !p.subtitle.toLowerCase().includes(q)
       ) {
         return false
       }
       return true
     })
-    if (sortBy === 'price-asc') return [...list].sort((a, b) => a.price - b.price)
-    if (sortBy === 'price-desc') return [...list].sort((a, b) => b.price - a.price)
-    if (sortBy === 'rating') return [...list].sort((a, b) => b.rating - a.rating)
-    return list
-  }, [allProducts, category, query, sortBy, stockFilter])
+    if (sortBy === 'price-asc') return [...list].sort((a, b) => a.price - b.price || a.product_id.localeCompare(b.product_id))
+    if (sortBy === 'price-desc') return [...list].sort((a, b) => b.price - a.price || a.product_id.localeCompare(b.product_id))
+    if (sortBy === 'rating') return [...list].sort((a, b) => b.rating - a.rating || a.price - b.price)
+    return [...list].sort((a, b) => a.name.localeCompare(b.name))
+  }, [allProducts, categories, featureFilter, query, sortBy, stockFilter])
 
   // Group media images by product_id and filter by active category & search query
   const mediaGroups = useMemo(() => {
@@ -88,7 +100,7 @@ export function AdminCatalogPage() {
       const pid = String(img.product_id || 'unknown')
       const prod = productById.get(pid)
       const cat: ProductCategory = prod?.category ?? 'Accessories'
-      if (category !== 'All' && cat !== category) continue
+      if (categories.length > 0 && !categories.includes(cat)) continue
       if (
         query.trim() &&
         !pid.toLowerCase().includes(query.toLowerCase()) &&
@@ -102,16 +114,28 @@ export function AdminCatalogPage() {
       groups.get(pid)!.images.push(img)
     }
     return Array.from(groups.values())
-  }, [category, mediaImages, productById, query])
+  }, [categories, mediaImages, productById, query])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const paginated = filtered.slice((page - 1) * pageSize, page * pageSize)
+  const safePage = Math.min(page, totalPages)
+  const paginated = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   const totalMediaPages = Math.max(1, Math.ceil(mediaGroups.length / mediaPageSize))
+  const safeMediaPage = Math.min(mediaPage, totalMediaPages)
   const paginatedMedia = mediaGroups.slice(
-    (mediaPage - 1) * mediaPageSize,
-    mediaPage * mediaPageSize
+    (safeMediaPage - 1) * mediaPageSize,
+    safeMediaPage * mediaPageSize
   )
+
+  const resetCatalogFilters = () => {
+    setQuery('')
+    setCategories([])
+    setStockFilter('All')
+    setFeatureFilter('all')
+    setSortBy('name')
+    setPage(1)
+    setMediaPage(1)
+  }
 
   const downloadFilteredJson = () => {
     const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: 'application/json' })
@@ -214,8 +238,14 @@ export function AdminCatalogPage() {
       <CategoryTabsBar
         products={allProducts}
         activeCategory={category}
+        selectedCategories={categories}
         onSelect={(cat) => {
-          setCategory(cat as 'All' | ProductCategory)
+          if (cat === 'All') {
+            setCategories([])
+          } else {
+            const c = cat as ProductCategory
+            setCategories((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]))
+          }
           setPage(1)
           setMediaPage(1)
         }}
@@ -499,7 +529,7 @@ export function AdminCatalogPage() {
           />
 
           {/* Filters Toolbar */}
-          <div className="glass-panel rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="glass-panel rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="relative">
               <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -529,6 +559,23 @@ export function AdminCatalogPage() {
             </select>
 
             <select
+              value={featureFilter}
+              onChange={(e) => {
+                setFeatureFilter(e.target.value)
+                setPage(1)
+              }}
+              aria-label="Filter by feature"
+              className="px-3 py-2 rounded-xl bg-[var(--bg-muted)] text-xs"
+            >
+              <option value="all">All Features</option>
+              <option value="anc">ANC</option>
+              <option value="amoled">AMOLED</option>
+              <option value="calling">BT Calling</option>
+              <option value="water">Water Resistant</option>
+              <option value="gaming">Low Latency</option>
+            </select>
+
+            <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
               aria-label="Sort catalog"
@@ -539,6 +586,14 @@ export function AdminCatalogPage() {
               <option value="price-desc">Price: High → Low</option>
               <option value="rating">Highest Rated</option>
             </select>
+
+            <button
+              type="button"
+              onClick={resetCatalogFilters}
+              className="cursor-pointer inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold hover:text-[#FF0033]"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset ({filtered.length})
+            </button>
           </div>
 
           {/* Animated View Switch + Skeleton Loader */}
@@ -547,6 +602,17 @@ export function AdminCatalogPage() {
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="h-48 rounded-2xl bg-[var(--bg-muted)] animate-pulse" />
               ))}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="glass-panel rounded-2xl p-10 text-center space-y-3">
+              <p className="title-3">No products match your filters</p>
+              <button
+                type="button"
+                onClick={resetCatalogFilters}
+                className="cursor-pointer px-4 py-2 rounded-full bg-[#FF0033] text-white text-xs font-semibold"
+              >
+                Reset all filters
+              </button>
             </div>
           ) : (
             <AnimatePresence mode="wait">

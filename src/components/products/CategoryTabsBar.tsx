@@ -7,6 +7,7 @@ import { useApp } from '@/context/AppContext'
 interface CategoryTabsBarProps {
   products: Product[]
   activeCategory: string
+  selectedCategories?: string[]
   onSelect: (category: string) => void
   allLabel?: string
   layoutId?: string
@@ -15,6 +16,7 @@ interface CategoryTabsBarProps {
 export function CategoryTabsBar({
   products,
   activeCategory,
+  selectedCategories,
   onSelect,
   allLabel = 'Featured',
   layoutId = 'category-active-pill',
@@ -161,26 +163,32 @@ export function CategoryTabsBar({
             img: products[0]?.image_url,
           },
           ...categories,
-        ].map(({ label, count, img }) => (
-          <button
-            key={label}
-            aria-pressed={activeCategory === label}
-            onClick={(e) => {
-              if (!e.detail || !drag.current.moved) onSelect(label)
-            }}
-          >
-            {activeCategory === label && (
-              <motion.i
-                layoutId={layoutId}
-                transition={
-                  reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 360, damping: 32 }
-                }
-              />
-            )}
-            {img && <img draggable={false} alt="" src={imageSource(img)} loading="lazy" />}
-            {label} <span>{count}</span>
-          </button>
-        ))}
+        ].map(({ label, count, img }) => {
+          const isSelected =
+            selectedCategories && selectedCategories.length > 0
+              ? selectedCategories.includes(label)
+              : activeCategory === label
+          return (
+            <button
+              key={label}
+              aria-pressed={isSelected}
+              onClick={(e) => {
+                if (!e.detail || !drag.current.moved) onSelect(label)
+              }}
+            >
+              {isSelected && (
+                <motion.i
+                  layoutId={selectedCategories && selectedCategories.length > 1 ? undefined : layoutId}
+                  transition={
+                    reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 360, damping: 32 }
+                  }
+                />
+              )}
+              {img && <img draggable={false} alt="" src={imageSource(img)} loading="lazy" />}
+              {label} <span>{count}</span>
+            </button>
+          )
+        })}
       </div>
       <button
         aria-label="Scroll categories right"

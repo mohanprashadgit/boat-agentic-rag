@@ -676,12 +676,14 @@ if (_DIST_DIR / "assets").is_dir():
 
 @app.get("/{full_path:path}")
 async def serve_spa(full_path: str):
-    if full_path.startswith(("api/", "api")) or full_path in ("docs", "redoc", "openapi.json"):
+    if full_path.startswith(("api/", "api", "backend/", "scraped_data/")) or full_path in ("docs", "redoc", "openapi.json"):
         raise HTTPException(status_code=404, detail="Not Found")
     if _DIST_DIR.is_dir():
         candidate = (_DIST_DIR / full_path).resolve()
         if candidate.is_relative_to(_DIST_DIR) and candidate.is_file():
             return FileResponse(candidate)
+        if "." in Path(full_path).name:
+            raise HTTPException(status_code=404, detail="Not Found")
         index_file = _DIST_DIR / "index.html"
         if index_file.is_file():
             return FileResponse(index_file)
