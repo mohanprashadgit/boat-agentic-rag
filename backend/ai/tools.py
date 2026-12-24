@@ -226,7 +226,9 @@ def search_knowledge_deterministic(
     ]
 
     retrieval_mode = "sql_keyword_knowledge"
-    if not embed_running and len(docs) < limit:
+    semantic_scores: dict[str, float] = {}
+    hybrid_error: Optional[str] = None
+    if not embed_running:
         try:
             rag_res = hybrid_search(
                 db,
@@ -235,28 +237,42 @@ def search_knowledge_deterministic(
                 rerank=True,
                 source_table="knowledge",
                 doc_type=doc_type,
-                limit=limit,
+                limit=max(limit, 8),
             )
-            seen = {d["document_id"] for d in docs}
+            by_id = {d["document_id"]: d for d in docs}
+            merged: list[dict[str, Any]] = []
             for r in rag_res.get("results", []):
                 did = r.get("source_id")
-                if did and did not in seen:
-                    docs.append(
-                        {
-                            "document_id": did,
-                            "document_type": r.get("doc_type") or "knowledge",
-                            "title": r.get("title") or "boAt Support Document",
-                            "content": (r.get("chunk_text") or "")[:700],
-                            "source_url": r.get("source_url"),
-                        }
-                    )
-                    seen.add(did)
+                if not did:
+                    continue
+                semantic_scores[did] = float(r.get("rerank_score") or r.get("semantic_score") or 0.0)
+                base = by_id.get(did)
+                merged.append(
+                    {
+                        "document_id": did,
+                        "document_type": r.get("document_type") or (base or {}).get("document_type") or "knowledge",
+                        "title": r.get("title") or (base or {}).get("title") or "boAt Support Document",
+                        "content": (r.get("chunk_text") or (base or {}).get("content") or "")[:700],
+                        "source_url": r.get("source_url") or (base or {}).get("source_url"),
+                        "score": semantic_scores[did],
+                    }
+                )
+            seen = {d["document_id"] for d in merged}
+            for d in docs:
+                if d["document_id"] not in seen:
+                    merged.append(d)
+            docs = merged
             if rag_res.get("results"):
                 retrieval_mode = "hybrid_knowledge_sql_and_vector"
-        except Exception:
-            pass
+        except Exception as exc:
+            hybrid_error = str(exc)
 
-    return {"documents": docs[:limit], "retrieval_mode": retrieval_mode}
+    return {
+        "documents": docs[:limit],
+        "retrieval_mode": retrieval_mode,
+        "semantic_scores": semantic_scores,
+        "hybrid_error": hybrid_error,
+    }
 
 
 def build_comparison_matrix_data(products: list[dict[str, Any]]) -> dict[str, Any]:

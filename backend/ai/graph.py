@@ -277,6 +277,11 @@ def _support_specialist_node(state: AgentState) -> AgentState:
         "raw_products": [],
         "raw_docs": res["documents"],
         "retrieval_status": res["retrieval_mode"],
+        "diagnostics": {
+            "mode": res["retrieval_mode"],
+            "semantic_scores": res.get("semantic_scores") or {},
+            "hybrid_error": res.get("hybrid_error"),
+        },
         "timeline": timeline,
     }
 
@@ -421,8 +426,8 @@ def _response_generator_node(state: AgentState) -> AgentState:
             "timeline": timeline,
         }
 
-    if state.get("diagnostics"):
-        response=shopping.response(state)
+    if state.get("diagnostics") and "constraints" in state["diagnostics"]:
+        response = shopping.response(state)
         response["timeline"]=[*timeline,{"node":"Response Generator","status":"completed",
           "duration_ms":round((time.perf_counter()-t0)*1000,2),"detail":response["response_type"]}]
         return response

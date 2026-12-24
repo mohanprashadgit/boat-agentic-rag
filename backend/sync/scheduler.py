@@ -123,6 +123,7 @@ def _semantic_hash_knowledge(data: dict[str, Any]) -> str:
 def apply_incremental_product_delta(
     db: Session,
     incoming: dict[str, Any],
+    preserve_embeddings_until_reembed: bool = False,
 ) -> dict[str, Any]:
     """
     Idempotently applies a single product update to TiDB BOAT_RAG.
@@ -225,8 +226,8 @@ def apply_incremental_product_delta(
     existing.content_hash = new_sem_hash
 
     obsolete_removed = 0
-    if semantic_changed:
-        # Remove obsolete chunks safely so re-embedding creates clean fresh chunks
+    if semantic_changed and not preserve_embeddings_until_reembed:
+        # Remove obsolete chunks only when caller is not preserving until replacement commit
         res = db.execute(
             delete(EmbeddingModel).where(
                 EmbeddingModel.source_table == "products",
@@ -382,7 +383,9 @@ def run_incremental_sync(sample_limit: int = 10) -> dict[str, Any]:
                         extracted = extract_shopify_product(url, resp.text)
                         if not extracted:
                             continue
-                        delta = apply_incremental_product_delta(db, extracted.model_dump())
+                        delta = apply_incremental_product_delta(
+                            db, extracted.model_dump(), preserve_embeddings_until_reembed=True
+                        )
                         if delta["action"] == "new_product":
                             new_count += 1
                         elif delta["action"] == "updated":

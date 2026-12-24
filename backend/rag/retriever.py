@@ -426,19 +426,20 @@ EVAL_BENCHMARK_QUERIES = [
 ]
 
 
-def evaluate_retrieval(db: Session) -> dict[str, Any]:
-    """Runs manually verified benchmark queries and measures Hit@5, MRR, and latency."""
+def _eval_single_mode(db: Session, mode: str) -> dict[str, Any]:
     cases = []
     hits = 0
+    recall_sum = 0.0
     mrr_sum = 0.0
+    rel_sum = 0.0
     latencies = []
 
     for spec in EVAL_BENCHMARK_QUERIES:
         res = hybrid_search(
             db,
             spec["query"],
-            mode="hybrid",
-            rerank=True,
+            mode=mode,
+            rerank=(mode == "hybrid"),
             source_table=spec.get("source_table"),
             category=spec.get("category"),
             max_price=spec.get("max_price"),
@@ -447,31 +448,65 @@ def evaluate_retrieval(db: Session) -> dict[str, Any]:
         latencies.append(res["timings_ms"]["total_ms"])
         expected = spec["expected_terms"]
         first_rank = None
+        matched_rows = 0
         for idx, item in enumerate(res["results"], start=1):
             blob = f"{item.get('title', '')} {item.get('chunk_text', '')}".lower()
             if any(term in blob for term in expected):
-                first_rank = idx
-                break
+                matched_rows += 1
+                if first_rank is None:
+                    first_rank = idx
         is_hit = first_rank is not None
         if is_hit:
             hits += 1
             mrr_sum += 1.0 / first_rank
+        recall_sum += matched_rows / max(1, len(res["results"])) if res["results"] else 0.0
+        top_score = (
+            float(res["results"][0].get("rerank_score") or res["results"][0].get("semantic_score") or res["results"][0].get("keyword_score") or 0.0)
+            if res["results"]
+            else 0.0
+        )
+        rel_sum += top_score
         cases.append(
             {
                 "query": spec["query"],
                 "hit": is_hit,
                 "first_relevant_rank": first_rank,
+                "relevant_in_top5": matched_rows,
                 "top_result": res["results"][0]["title"] if res["results"] else None,
-                "top_score": res["results"][0]["rerank_score"] if res["results"] else 0.0,
+                "top_score": round(top_score, 4),
                 "latency_ms": res["timings_ms"]["total_ms"],
             }
         )
 
     total = len(EVAL_BENCHMARK_QUERIES)
     return {
+        "mode": mode,
         "total_queries": total,
         "hit_at_5": round((hits / total) * 100, 1) if total else 0.0,
+        "recall_at_5": round((recall_sum / total) * 100, 1) if total else 0.0,
         "mrr": round(mrr_sum / total, 4) if total else 0.0,
+        "avg_relevance": round(rel_sum / total, 4) if total else 0.0,
         "avg_latency_ms": round(sum(latencies) / len(latencies), 1) if latencies else 0.0,
         "cases": cases,
+    }
+
+
+def evaluate_retrieval(db: Session) -> dict[str, Any]:
+    """Evaluates SQL-only, semantic-only, and Hybrid RAG across verified benchmark queries."""
+    sql_eval = _eval_single_mode(db, "sql")
+    sem_eval = _eval_single_mode(db, "semantic")
+    hyb_eval = _eval_single_mode(db, "hybrid")
+    return {
+        "total_queries": hyb_eval["total_queries"],
+        "hit_at_5": hyb_eval["hit_at_5"],
+        "recall_at_5": hyb_eval["recall_at_5"],
+        "mrr": hyb_eval["mrr"],
+        "avg_relevance": hyb_eval["avg_relevance"],
+        "avg_latency_ms": hyb_eval["avg_latency_ms"],
+        "cases": hyb_eval["cases"],
+        "modes": {
+            "sql": {k: v for k, v in sql_eval.items() if k != "cases"},
+            "semantic": {k: v for k, v in sem_eval.items() if k != "cases"},
+            "hybrid": {k: v for k, v in hyb_eval.items() if k != "cases"},
+        },
     }

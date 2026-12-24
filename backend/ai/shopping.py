@@ -625,14 +625,21 @@ def retrieve(db, query, ctx, *, limit=6, ids=None, cheapest=False):
             eligible[item["product_id"]] = item
 
     semantic = []
+    semantic_scores: dict[str, float] = {}
+    hybrid_error: str | None = None
     mode = "selected_ids" if ids else "complete_category_sql"
     if eligible and not ids and not tools.is_embedding_active():
         try:
             res = tools.hybrid_search(db, query=query, mode="hybrid", rerank=True, source_table="products", category=ctx.category, limit=24)
-            semantic = [r.get("source_id") for r in res.get("results", []) if r.get("source_id") in eligible]
+            for r in res.get("results", []):
+                sid = r.get("source_id")
+                if sid in eligible:
+                    semantic.append(sid)
+                    semantic_scores[sid] = float(r.get("rerank_score") or r.get("semantic_score") or 0.0)
             mode = "verified_hybrid"
-        except Exception:
-            mode = "complete_category_sql_fallback"
+        except Exception as exc:
+            hybrid_error = str(exc)
+            mode = "complete_category_sql_error"
 
     use_keys = {
         "fitness": ["heart_rate", "water_resistance", "fitness_tracking"],
@@ -692,6 +699,8 @@ def retrieve(db, query, ctx, *, limit=6, ids=None, cheapest=False):
         unknown_metadata=unknown_meta,
         verified=len(eligible),
         semantic_matches=len(set(semantic)),
+        semantic_scores=dict(list(semantic_scores.items())[:6]),
+        hybrid_error=hybrid_error,
         mode=mode,
         upgrade_offer=upgrade_offer,
     )

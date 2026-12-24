@@ -2,7 +2,7 @@
 
 Full-stack Agentic RAG platform for discovering, comparing, and supporting official **boAt** products using **React + TypeScript + Tailwind CSS**, **FastAPI**, **TiDB Cloud Serverless (SQL + 1024-dim Vectors)**, **BAAI/bge-m3**, **LangGraph**, and **Google Gemini 3.5 Flash-Lite**.
 
-> **Current Milestone Status:** Frontend, backend, Gemini + LangGraph conversational sales assistant, Hybrid RAG retrieval, incremental sync, tests, and deployment configuration are complete. **BAAI/bge-m3 embedding generation is currently in progress** (resuming remaining chunks in TiDB `BOAT_RAG.embeddings`); **full 8-query Hybrid RAG evaluation and Render production deployment are pending** completion of vector indexing.
+> **Current Milestone Status:** Full-stack Agentic RAG platform is complete and verified locally. **10,084 `BAAI/bge-m3` 1024-dim vectors** (`2,023` products + `8,061` knowledge) are committed in TiDB `BOAT_RAG.embeddings`, **Hybrid RAG evaluation achieved `100.0% Hit@5`, `92.5% Recall@5`, `1.0 MRR`, and `305.5 ms` avg latency**, and Render production deployment is ready (not yet deployed).
 
 ---
 
@@ -94,10 +94,21 @@ npm run build
 
 ## Render Deployment & Hosting Cost Estimate
 
-- **Frontend (`boat-rag-frontend`)**: Render **Static Site** — **$0 / month** (free tier with SPA rewrite `/* -> /index.html`).
-- **Backend (`boat-rag-backend`)**: Render **Web Service (Docker, `--workers 1`)**:
-  - `BAAI/bge-m3` + PyTorch CPU + FastAPI consumes **~1.5–1.9 GB RAM** at runtime, so Render Free (512 MB) will OOM.
-  - Recommended: Render **Standard** (2 GB RAM, 1 CPU) at **~$25 / month** (or **Starter** 512 MB at ~$7/mo *only* if BGE-M3 inference is offloaded to an external API/service).
-- **Database**: **TiDB Cloud Serverless** — **$0 / month** free tier (up to 5 GiB storage + RU quota).
-- **Persistent Media (~814 MB)**: **Cloudflare R2** — **$0 / month** (free tier covers 10 GB storage and 0 egress fees).
-- **LLM**: **Google Gemini 3.5 Flash-Lite** — Free tier / pay-as-you-go per token.
+### Verified Hybrid RAG Benchmark (8 Queries, 10,084 `BAAI/bge-m3` Vectors)
+| Retrieval Mode | Hit@5 | Recall@5 | MRR | Avg Relevance | Avg Latency |
+|---|---|---|---|---|---|
+| **SQL-only** | `62.5%` | `60.0%` | `0.625` | `0.5577` | `168.1 ms` |
+| **Semantic-only (BGE-M3)** | `100.0%` | `92.5%` | `0.9375` | `0.7063` | `4611.2 ms` *(cold load)* |
+| **Hybrid RAG (SQL + BGE-M3 + RRF)** | **`100.0%`** | **`92.5%`** | **`1.0`** | `0.6274` | **`305.5 ms`** |
+
+### Deployment Steps (Render Blueprint `render.yaml`)
+1. Connect the GitHub repository (`mohanprashadgit/boat-agentic-rag`) in Render using `render.yaml`.
+2. **Backend (`boat-rag-backend`, Docker `--workers 1`, health check `/api/health`)**:
+   - Plan: **Standard (2 GB RAM, 1 CPU)** at **~$25 / month** (`BAAI/bge-m3` + PyTorch CPU + FastAPI consumes ~1.4–1.6 GB RSS; Render Free 512 MB will OOM).
+   - Required Env Vars: `TIDB_HOST`, `TIDB_PORT=4000`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE=BOAT_RAG`, `TIDB_SSL_VERIFY=true`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `FRONTEND_ORIGIN`, `ADMIN_API_TOKEN`, `ENABLE_AUTO_SYNC=false`, `SYNC_INTERVAL_MINUTES=360` (plus `MEDIA_PUBLIC_BASE_URL` and `R2_*` when Cloudflare R2 is configured).
+3. **Frontend (`boat-rag-frontend`, Static Site)**:
+   - Build Command: `npm ci && npm run build`, Publish Dir: `dist`, SPA rewrite `/* -> /index.html` (**$0 / month**).
+   - Required Env Var: `VITE_API_BASE_URL` pointing to the deployed `boat-rag-backend` URL.
+4. **Database & Media**:
+   - **TiDB Cloud Serverless**: **$0 / month** free tier (up to 5 GiB storage).
+   - **Cloudflare R2** (optional persistent media): **$0 / month** free tier (10 GB storage, 0 egress); currently falls back to `/api/media/*` until `MEDIA_PUBLIC_BASE_URL` + `R2_*` credentials are configured.

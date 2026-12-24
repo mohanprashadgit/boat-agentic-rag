@@ -439,25 +439,45 @@ export function AdminDatabasePage() {
               </button>
             </div>
             {evalResult && (
-              <div className="grid grid-cols-3 gap-2 pt-1">
-                <div className="p-2.5 rounded-xl bg-[var(--surface-muted)]">
-                  <p className="caption-2 text-[var(--text-muted)]">Hit@5</p>
-                  <p className="text-sm font-bold font-mono-data text-emerald-500">
-                    {evalResult.hit_at_5}%
-                  </p>
+              <div className="space-y-2 pt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="p-2.5 rounded-xl bg-[var(--surface-muted)]">
+                    <p className="caption-2 text-[var(--text-muted)]">Hit@5 (Hybrid)</p>
+                    <p className="text-sm font-bold font-mono-data text-emerald-500">
+                      {evalResult.hit_at_5}%
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[var(--surface-muted)]">
+                    <p className="caption-2 text-[var(--text-muted)]">Recall@5</p>
+                    <p className="text-sm font-bold font-mono-data text-emerald-500">
+                      {evalResult.recall_at_5 ?? '—'}%
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[var(--surface-muted)]">
+                    <p className="caption-2 text-[var(--text-muted)]">MRR</p>
+                    <p className="text-sm font-bold font-mono-data text-sky-400">
+                      {evalResult.mrr}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[var(--surface-muted)]">
+                    <p className="caption-2 text-[var(--text-muted)]">Avg Latency</p>
+                    <p className="text-sm font-bold font-mono-data">
+                      {evalResult.avg_latency_ms} ms
+                    </p>
+                  </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[var(--surface-muted)]">
-                  <p className="caption-2 text-[var(--text-muted)]">MRR</p>
-                  <p className="text-sm font-bold font-mono-data text-sky-400">
-                    {evalResult.mrr}
-                  </p>
-                </div>
-                <div className="p-2.5 rounded-xl bg-[var(--surface-muted)]">
-                  <p className="caption-2 text-[var(--text-muted)]">Avg Latency</p>
-                  <p className="text-sm font-bold font-mono-data">
-                    {evalResult.avg_latency_ms} ms
-                  </p>
-                </div>
+                {evalResult.modes && (
+                  <div className="grid grid-cols-3 gap-2 text-[11px] font-mono-data">
+                    {(['sql', 'semantic', 'hybrid'] as const).map((m) => (
+                      <div key={m} className="p-2 rounded-lg bg-[var(--surface-muted)]/70">
+                        <span className="uppercase font-bold text-[var(--text-primary)]">{m}</span>
+                        <div className="text-[var(--text-secondary)]">
+                          Hit {evalResult.modes[m]?.hit_at_5}% · MRR {evalResult.modes[m]?.mrr} · {evalResult.modes[m]?.avg_latency_ms}ms
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
