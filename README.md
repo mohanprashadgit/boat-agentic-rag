@@ -104,8 +104,8 @@ npm run build
 ### Deployment Steps (Render Blueprint `render.yaml`)
 1. Connect the GitHub repository (`mohanprashadgit/boat-agentic-rag`) in Render using `render.yaml`.
 2. **Backend (`boat-rag-backend`, Docker `--workers 1`, health check `/api/health`)**:
-   - Plan: **Standard (2 GB RAM, 1 CPU)** at **~$25 / month** (`BAAI/bge-m3` + PyTorch CPU + FastAPI consumes ~1.4–1.6 GB RSS; Render Free 512 MB will OOM).
-   - Required Env Vars: `TIDB_HOST`, `TIDB_PORT=4000`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE=BOAT_RAG`, `TIDB_SSL_VERIFY=true`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `FRONTEND_ORIGIN`, `ADMIN_API_TOKEN`, `ENABLE_AUTO_SYNC=false`, `SYNC_INTERVAL_MINUTES=360` (plus `MEDIA_PUBLIC_BASE_URL` and `R2_*` when Cloudflare R2 is configured).
+   - Plan: **Render Free (512 MB RAM)** at **$0 / month** when using `EMBEDDING_PROVIDER=cloudflare` (`@cf/baai/bge-m3`, `84.7 MB` RSS measured without local PyTorch; `cos_vs_local = 0.999999`, `100% Hit@5`, `92.5% Recall@5`, `1.0 MRR`, `353.1 ms` avg latency; 10,000 free Neurons/day). Switch to `EMBEDDING_PROVIDER=local` on Render Standard (2 GB RAM) if running BGE-M3 in-process.
+   - Required Env Vars: `TIDB_HOST`, `TIDB_PORT=4000`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE=BOAT_RAG`, `TIDB_SSL_VERIFY=true`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `EMBEDDING_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `FRONTEND_ORIGIN`, `ADMIN_API_TOKEN`, `ENABLE_AUTO_SYNC=false`, `SYNC_INTERVAL_MINUTES=360`.
 3. **Frontend (`boat-rag-frontend`, Static Site)**:
    - Build Command: `npm ci && npm run build`, Publish Dir: `dist`, SPA rewrite `/* -> /index.html` (**$0 / month**).
    - Required Env Var: `VITE_API_BASE_URL` pointing to the deployed `boat-rag-backend` URL.

@@ -100,6 +100,31 @@ def _embed_via_hf_inference(texts: list[str], token: str) -> list[list[float]]:
     return vectors
 
 
+def _embed_via_cloudflare(texts: list[str], account_id: str, token: str) -> list[list[float]]:
+    """Remote BAAI/bge-m3 1024-dim inference via Cloudflare Workers AI (keeps backend RAM < 220 MB)."""
+    import httpx
+
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/baai/bge-m3"
+    resp = httpx.post(
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        json={"text": texts},
+        timeout=15.0,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    rows = (payload.get("result") or {}).get("data") or []
+    vectors: list[list[float]] = []
+    for row in rows:
+        vec = _l2_normalize([float(v) for v in row])
+        if len(vec) != EMBEDDING_DIM:
+            raise ValueError(f"Expected {EMBEDDING_DIM}-dim vector, got {len(vec)}")
+        vectors.append(vec)
+    if len(vectors) != len(texts):
+        raise ValueError(f"Expected {len(texts)} vectors, got {len(vectors)}")
+    return vectors
+
+
 def embed_texts(texts: list[str], batch_size: int = 32) -> list[list[float]]:
     """Encodes texts into normalized 1024-dimensional BGE-M3 vectors."""
     if not texts:
@@ -107,6 +132,11 @@ def embed_texts(texts: list[str], batch_size: int = 32) -> list[list[float]]:
     import os
 
     provider = (os.getenv("EMBEDDING_PROVIDER") or "local").strip().lower()
+    cf_account = (os.getenv("CLOUDFLARE_ACCOUNT_ID") or "").strip()
+    cf_token = (os.getenv("CLOUDFLARE_API_TOKEN") or "").strip()
+    if provider == "cloudflare" and cf_account and cf_token:
+        return _embed_via_cloudflare(texts, cf_account, cf_token)
+
     hf_token = (os.getenv("HF_API_TOKEN") or "").strip()
     if provider == "hf_inference" and hf_token:
         return _embed_via_hf_inference(texts, hf_token)
