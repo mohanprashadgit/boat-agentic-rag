@@ -46,6 +46,7 @@ class IntentDelta(BaseModel):
         "casual_conversation",
         "new_request",
         "recommendation_or_comparison",
+        "out_of_scope",
     ] = "clarification_answer"
     conversational_reply: str | None = None
     next_step: Literal[
@@ -77,6 +78,7 @@ class ChatRequest(BaseModel):
     context: ShoppingContext | None = None
     selected_product_ids: list[str] = Field(default_factory=list, max_length=4)
     session_id: Optional[str] = Field(default=None, max_length=100)
+    customer_id: Optional[str] = Field(default=None, max_length=100)
     history: list[ConversationTurn] = Field(default_factory=list, max_length=12)
     language: Optional[str] = Field(default=None, max_length=32)
 

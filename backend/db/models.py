@@ -151,6 +151,45 @@ class EmbeddingModel(Base):
     created_at: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
+class ChatSessionModel(Base):
+    """Separate customer conversation persistence (does not touch the 5 RAG tables)."""
+
+    __tablename__ = "chat_sessions"
+
+    session_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    customer_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(256), default="boAt Chat")
+    language: Mapped[str] = mapped_column(String(32), default="English")
+    status: Mapped[str] = mapped_column(String(32), default="active", index=True)
+    requirements: Mapped[dict] = mapped_column(JSON, default=dict)
+    product_ids: Mapped[list] = mapped_column(JSON, default=list)
+    compared_ids: Mapped[list] = mapped_column(JSON, default=list)
+    feedback: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    summary_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    summary_msg_count: Mapped[int] = mapped_column(Integer, default=0)
+    message_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[str] = mapped_column(String(64), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+
+
+class ChatMessageModel(Base):
+    """Individual messages linked to chat_sessions."""
+
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("chat_sessions.session_id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    response_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    intent: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    product_ids: Mapped[list] = mapped_column(JSON, default=list)
+    sources: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
 def init_schema() -> dict[str, object]:
     """Creates BOAT_RAG database and the exact 5 tables, verifying VECTOR(1024) compatibility."""
     if engine is None:

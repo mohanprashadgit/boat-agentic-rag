@@ -293,3 +293,49 @@ def test_conversational_understanding_and_no_forced_slots():
     frust = ask("why are you asking so many questions?", g1)
     assert frust.context.pending is None
     assert frust.response_type == "recommendation" and len(frust.products) > 0
+
+
+def test_strict_boat_only_scope_and_identity():
+    for q in ("Write python code for binary search", "Who is the prime minister?", "Recommend an iPhone"):
+        r = graph.run_agent_workflow(None, ChatRequest(message=q))
+        assert r.response_type == "blocked"
+        assert r.products == []
+        assert "boAt" in r.answer
+
+    ident = graph.run_agent_workflow(None, ChatRequest(message="Who are you?"))
+    assert ident.response_type == "greeting" and "boAt" in ident.answer
+
+
+def test_chat_persistence_summary_analytics_and_delete():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from backend.db.models import ChatMessageModel, ChatSessionModel
+    from backend.ai import chat_store
+
+    eng = create_engine("sqlite:///:memory:")
+    ChatSessionModel.__table__.create(eng)
+    ChatMessageModel.__table__.create(eng)
+    Local = sessionmaker(bind=eng)
+    db = Local()
+
+    req = ChatRequest(message="Headphones under 1500", session_id="s-1", customer_id="cust-A")
+    res = graph.run_agent_workflow(None, req)
+    chat_store.record_chat_turn(db, req, res, customer_id="cust-A")
+
+    assert len(chat_store.list_customer_chats(db, "cust-A")) == 1
+    assert chat_store.list_customer_chats(db, "cust-B") == []
+    assert chat_store.get_customer_chat(db, "s-1", "cust-B") is None
+
+    chat_store.record_chat_feedback(db, "s-1", "cust-A", "up")
+    s1 = chat_store.summarize_conversation(db, "s-1")
+    assert s1 and s1["cached"] is False
+    s2 = chat_store.summarize_conversation(db, "s-1")
+    assert s2 and s2["cached"] is True
+
+    analytics = chat_store.get_customer_demand_analytics(db)
+    assert analytics["total_conversations"] == 1
+    assert analytics["feedback"]["up"] == 1
+
+    assert chat_store.delete_conversation(db, "s-1") is True
+    assert chat_store.get_admin_conversation(db, "s-1") is None
+    db.close()

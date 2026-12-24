@@ -39,6 +39,9 @@ const AdminGeminiPage = lazy(() =>
 const AdminAnalyticsPage = lazy(() =>
   import('@/pages/admin/AdminOpsPages').then((m) => ({ default: m.AdminAnalyticsPage })),
 )
+const AdminCustomerIntelligencePage = lazy(() =>
+  import('@/pages/admin/AdminCustomerIntelligencePage').then((m) => ({ default: m.AdminCustomerIntelligencePage })),
+)
 const AdminConversationsPage = lazy(() =>
   import('@/pages/admin/AdminOpsPages').then((m) => ({ default: m.AdminConversationsPage })),
 )
@@ -106,6 +109,7 @@ function AnimatedRoutes() {
             <Route path="/admin/pipeline" element={<AdminPipelinePage />} />
             <Route path="/admin/gemini" element={<AdminGeminiPage />} />
             <Route path="/admin/conversations" element={<AdminConversationsPage />} />
+            <Route path="/admin/intelligence" element={<AdminCustomerIntelligencePage />} />
             <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
             <Route path="/admin/integrations" element={<AdminIntegrationsPage />} />
             <Route path="/admin/settings" element={<AdminSettingsPage />} />

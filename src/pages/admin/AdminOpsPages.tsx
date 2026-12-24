@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Bar,
   BarChart,
@@ -10,66 +10,358 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { CheckCircle2, MessageSquare, Plug, Search, Settings } from 'lucide-react'
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  MessageSquare,
+  Plug,
+  Search,
+  Settings,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { INITIAL_CHAT_SESSIONS } from '@/data/chatMock'
 import { INTEGRATIONS_LIST } from '@/data/adminMock'
+import { PRODUCT_CATEGORIES } from '@/data/products'
 import { useCatalogData } from '@/hooks/useCatalogData'
-import { fetchScrapeStatus, type BackendScrapeStatus } from '@/services/api'
+import {
+  bulkDeleteAdminConversations,
+  deleteAdminConversation,
+  fetchAdminConversationDetail,
+  fetchAdminConversations,
+  fetchScrapeStatus,
+  summarizeAdminConversation,
+  type BackendScrapeStatus,
+} from '@/services/api'
 import { useApp } from '@/context/AppContext'
 import { cn } from '@/lib/utils'
 
 export function AdminConversationsPage() {
-  const [query, setQuery] = useState('')
-  const filtered = INITIAL_CHAT_SESSIONS.filter((s) =>
-    s.title.toLowerCase().includes(query.toLowerCase())
-  )
+  const [searchParams] = useSearchParams()
+  const [query, setQuery] = useState(searchParams.get('q') ?? '')
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') ?? 'all')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState<{ total: number; conversations: any[] }>({ total: 0, conversations: [] })
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [detail, setDetail] = useState<any | null>(null)
+  const [summarizing, setSummarizing] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState<{ type: 'single' | 'bulk' | 'retention'; id?: string; days?: number } | null>(null)
+  const pageSize = 15
+
+  const load = useCallback(async () => {
+    const res = await fetchAdminConversations({
+      q: query || undefined,
+      status: statusFilter,
+      category: categoryFilter,
+      page,
+      page_size: pageSize,
+    })
+    setData(res)
+  }, [categoryFilter, page, query, statusFilter])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const openDetail = async (sid: string) => {
+    const d = await fetchAdminConversationDetail(sid)
+    if (d) setDetail(d)
+  }
+
+  const handleSummarize = async (sid: string, force = false) => {
+    setSummarizing(true)
+    const res = await summarizeAdminConversation(sid, force)
+    if (res?.summary && detail?.session_id === sid) {
+      setDetail({ ...detail, summary: res.summary })
+    }
+    setSummarizing(false)
+    load()
+  }
+
+  const executeConfirmedDelete = async () => {
+    if (!confirmDelete) return
+    if (confirmDelete.type === 'single' && confirmDelete.id) {
+      await deleteAdminConversation(confirmDelete.id)
+      if (detail?.session_id === confirmDelete.id) setDetail(null)
+    } else if (confirmDelete.type === 'bulk') {
+      await bulkDeleteAdminConversations({ session_ids: selectedIds })
+      setSelectedIds([])
+    } else if (confirmDelete.type === 'retention' && confirmDelete.days != null) {
+      await bulkDeleteAdminConversations({ older_than_days: confirmDelete.days })
+    }
+    setConfirmDelete(null)
+    load()
+  }
+
+  const totalPages = Math.max(1, Math.ceil(data.total / pageSize))
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="heading-4">Conversations Log</h1>
+          <h1 className="heading-4">Customer Conversations</h1>
           <p className="body-6 text-[var(--text-secondary)]">
-            Searchable customer AI sessions, citations, and agent execution summaries (Demo).
+            Admin-only persisted TiDB chat history, cached AI summaries, and retention controls ({data.total} total).
           </p>
         </div>
-        <div className="relative">
+
+        <div className="flex flex-wrap gap-2">
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete({ type: 'bulk' })}
+              className="cursor-pointer inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Delete Selected ({selectedIds.length})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setConfirmDelete({ type: 'retention', days: 30 })}
+            className="cursor-pointer px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-semibold hover:text-red-500"
+          >
+            Purge &gt;30d
+          </button>
+        </div>
+      </div>
+
+      {/* Search & Filters */}
+      <div className="glass-panel rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div className="relative sm:col-span-2">
           <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search logs..."
-            className="pl-9 pr-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Search session, customer, or topic..."
+            className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--bg-muted)] text-xs focus:outline-none"
           />
         </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value)
+            setPage(1)
+          }}
+          aria-label="Filter by status"
+          className="px-3 py-2 rounded-xl bg-[var(--bg-muted)] text-xs"
+        >
+          <option value="all">All Status</option>
+          <option value="completed">Completed</option>
+          <option value="active">Active</option>
+          <option value="unresolved">Unresolved</option>
+          <option value="blocked">Blocked / Out-of-Scope</option>
+        </select>
+        <select
+          value={categoryFilter}
+          onChange={(e) => {
+            setCategoryFilter(e.target.value)
+            setPage(1)
+          }}
+          aria-label="Filter by category"
+          className="px-3 py-2 rounded-xl bg-[var(--bg-muted)] text-xs"
+        >
+          <option value="all">All Categories</option>
+          {PRODUCT_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
       </div>
 
-      <div className="space-y-3">
-        {filtered.map((s) => {
-          const last = [...s.messages].reverse().find((m) => m.role === 'assistant')
-          return (
-            <div key={s.id} className="glass-panel rounded-2xl p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-[#FF0033]" />
-                  <h2 className="title-4">{s.title}</h2>
+      {/* Conversation List */}
+      <div className="space-y-2.5">
+        {data.conversations.length === 0 ? (
+          <div className="glass-panel rounded-2xl p-8 text-center text-xs text-[var(--text-muted)]">
+            No persisted conversations match these filters yet.
+          </div>
+        ) : (
+          data.conversations.map((s) => {
+            const checked = selectedIds.includes(s.session_id)
+            return (
+              <div key={s.session_id} className="glass-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setSelectedIds((prev) =>
+                        checked ? prev.filter((x) => x !== s.session_id) : [...prev, s.session_id]
+                      )
+                    }
+                    className="mt-1 accent-[#FF0033]"
+                  />
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <MessageSquare className="w-4 h-4 text-[#FF0033] shrink-0" />
+                      <h2 className="title-4 truncate">{s.title}</h2>
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--bg-muted)] text-[10px] font-semibold uppercase">
+                        {s.status}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF0F3] text-[#C90024] text-[10px] font-semibold">
+                        {s.language}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)] font-mono-data truncate">
+                      {s.session_id} · {s.message_count} msgs · {s.requirements?.category || 'General'}
+                      {s.requirements?.max_price ? ` · ≤ ₹${s.requirements.max_price}` : ''}
+                    </p>
+                  </div>
                 </div>
-                <span className="caption-3 text-[var(--text-muted)]">{s.updatedAt}</span>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openDetail(s.session_id)}
+                    className="cursor-pointer inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--bg-muted)] text-xs font-semibold hover:text-[#FF0033]"
+                  >
+                    <Eye className="w-3.5 h-3.5" /> View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete({ type: 'single', id: s.session_id })}
+                    aria-label="Delete conversation"
+                    className="cursor-pointer p-1.5 rounded-xl border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-red-500"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-              <p className="body-6 text-[var(--text-secondary)] line-clamp-2">{last?.content}</p>
-              <div className="flex flex-wrap gap-2 text-[11px]">
-                <span className="px-2 py-0.5 rounded-full bg-[#FFF0F3] text-[#C90024] font-semibold">
-                  {last?.agentSummary ?? 'Orchestrator Agent'}
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--bg-muted)]">
-                  {last?.sources?.length ?? 0} citations
-                </span>
+            )
+          })
+        )}
+      </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-[var(--text-muted)]">
+            Page {page} of {totalPages}
+          </span>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="cursor-pointer p-2 rounded-lg border border-[var(--border-subtle)] disabled:opacity-40"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="cursor-pointer p-2 rounded-lg border border-[var(--border-subtle)] disabled:opacity-40"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Full Conversation & AI Summary Modal */}
+      {detail && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-3xl max-h-[88vh] rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
+              <div>
+                <h2 className="title-3">{detail.title}</h2>
+                <p className="text-[11px] text-[var(--text-muted)] font-mono-data">
+                  {detail.session_id} · Customer: {detail.customer_id || 'Anonymous'}
+                </p>
+              </div>
+              <button type="button" onClick={() => setDetail(null)} className="cursor-pointer p-1.5 rounded-lg hover:bg-[var(--bg-muted)]">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+              <div className="p-3.5 rounded-2xl bg-[var(--bg-muted)]/70 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#FF0033]" /> AI Conversation Summary
+                  </span>
+                  <button
+                    type="button"
+                    disabled={summarizing}
+                    onClick={() => handleSummarize(detail.session_id, Boolean(detail.summary))}
+                    className="cursor-pointer px-3 py-1 rounded-lg bg-[#FF0033] text-white font-semibold disabled:opacity-50"
+                  >
+                    {summarizing ? 'Summarizing…' : detail.summary ? 'Refresh Summary' : 'Generate Summary'}
+                  </button>
+                </div>
+                {detail.summary && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <p><strong>Requirements:</strong> {detail.summary.requirements_and_budget}</p>
+                    <p><strong>Purchase Intent:</strong> {detail.summary.purchase_intent}</p>
+                    <p><strong>Requested:</strong> {(detail.summary.requested_products_categories || []).join(', ') || 'None'}</p>
+                    <p><strong>Features:</strong> {(detail.summary.preferred_features || []).join(', ') || 'None'}</p>
+                    <p><strong>Feedback:</strong> {detail.summary.customer_feedback}</p>
+                    <p><strong>Follow-up:</strong> {detail.summary.suggested_followup}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {(detail.messages || []).map((m: any) => (
+                  <div
+                    key={m.id}
+                    className={cn(
+                      'p-3 rounded-2xl',
+                      m.role === 'user' ? 'bg-[#FF0033]/10 ml-8' : 'bg-[var(--bg-muted)] mr-8'
+                    )}
+                  >
+                    <p className="font-bold uppercase text-[10px] text-[var(--text-muted)] mb-1">
+                      {m.role} {m.intent ? `· ${m.intent}` : ''}
+                    </p>
+                    <p className="whitespace-pre-wrap">{m.content}</p>
+                  </div>
+                ))}
               </div>
             </div>
-          )
-        })}
-      </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Dialog */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5 space-y-4">
+            <h3 className="title-3">Confirm Deletion</h3>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {confirmDelete.type === 'single'
+                ? 'Permanently delete this conversation and all its messages?'
+                : confirmDelete.type === 'bulk'
+                  ? `Permanently delete ${selectedIds.length} selected conversations?`
+                  : `Permanently delete conversations older than ${confirmDelete.days} days?`}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="cursor-pointer px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeConfirmedDelete}
+                className="cursor-pointer px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold"
+              >
+                Confirm Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

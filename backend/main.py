@@ -15,6 +15,18 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.ai.config import get_public_ai_status
+from backend.ai.chat_store import (
+    bulk_delete_conversations,
+    delete_conversation,
+    get_admin_conversation,
+    get_customer_chat,
+    get_customer_demand_analytics,
+    list_admin_conversations,
+    list_customer_chats,
+    record_chat_feedback,
+    record_chat_turn,
+    summarize_conversation,
+)
 from backend.ai.graph import AGENTS_REGISTRY, get_workflow_definition, run_agent_workflow
 from backend.ai.schemas import AgentTestRequest, ChatRequest, ChatResponse
 from backend.sync.scheduler import configure_scheduler, get_sync_status, run_incremental_sync
@@ -587,9 +599,15 @@ async def chat_endpoint(req: ChatRequest, request: Request) -> ChatResponse:
     _check_rate_limit(client_ip)
     if not is_tidb_configured() or SessionLocal is None:
         raise HTTPException(status_code=503, detail="TiDB is not configured")
+    cid = (request.headers.get("X-Customer-Id") or req.customer_id or "").strip() or None
     db = SessionLocal()
     try:
-        return run_agent_workflow(db, req)
+        res = run_agent_workflow(db, req)
+        try:
+            record_chat_turn(db, req, res, customer_id=cid)
+        except Exception:
+            db.rollback()
+        return res
     finally:
         db.close()
 
@@ -600,11 +618,16 @@ async def chat_stream_endpoint(req: ChatRequest, request: Request) -> StreamingR
     _check_rate_limit(client_ip)
     if not is_tidb_configured() or SessionLocal is None:
         raise HTTPException(status_code=503, detail="TiDB is not configured")
+    cid = (request.headers.get("X-Customer-Id") or req.customer_id or "").strip() or None
 
     def _event_gen():
         db = SessionLocal()
         try:
             res = run_agent_workflow(db, req)
+            try:
+                record_chat_turn(db, req, res, customer_id=cid)
+            except Exception:
+                db.rollback()
             for step in res.execution_timeline:
                 yield f"event: step\ndata: {step.model_dump_json()}\n\n"
             yield f"event: final\ndata: {res.model_dump_json()}\n\n"
@@ -612,6 +635,153 @@ async def chat_stream_endpoint(req: ChatRequest, request: Request) -> StreamingR
             db.close()
 
     return StreamingResponse(_event_gen(), media_type="text/event-stream")
+
+
+class FeedbackRequest(BaseModel):
+    feedback: str = Field(..., pattern="^(up|down)$")
+
+
+class BulkDeleteRequest(BaseModel):
+    session_ids: list[str] = Field(default_factory=list)
+    older_than_days: Optional[int] = Field(default=None, ge=0, le=3650)
+
+
+@app.get("/api/customer/chats")
+async def customer_chats_list(request: Request) -> dict[str, Any]:
+    cid = (request.headers.get("X-Customer-Id") or "").strip()
+    if not cid or not is_tidb_configured() or SessionLocal is None:
+        return {"sessions": []}
+    db = SessionLocal()
+    try:
+        return {"sessions": list_customer_chats(db, cid)}
+    finally:
+        db.close()
+
+
+@app.get("/api/customer/chats/{session_id}")
+async def customer_chat_detail(session_id: str, request: Request) -> dict[str, Any]:
+    cid = (request.headers.get("X-Customer-Id") or "").strip()
+    if not cid:
+        raise HTTPException(status_code=401, detail="X-Customer-Id header required")
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        item = get_customer_chat(db, session_id, cid)
+        if not item:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return item
+    finally:
+        db.close()
+
+
+@app.post("/api/customer/chats/{session_id}/feedback")
+async def customer_chat_feedback(session_id: str, req: FeedbackRequest, request: Request) -> dict[str, Any]:
+    cid = (request.headers.get("X-Customer-Id") or "").strip() or None
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        ok = record_chat_feedback(db, session_id, cid, req.feedback)  # type: ignore[arg-type]
+        return {"ok": ok}
+    finally:
+        db.close()
+
+
+@app.get("/api/admin/conversations")
+async def admin_conversations_list(
+    request: Request,
+    q: Optional[str] = None,
+    status: Optional[str] = None,
+    category: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    _require_admin_token(request)
+    if not is_tidb_configured() or SessionLocal is None:
+        return {"total": 0, "page": page, "page_size": page_size, "conversations": []}
+    db = SessionLocal()
+    try:
+        return list_admin_conversations(db, q=q, status=status, category=category, date_from=date_from, date_to=date_to, page=page, page_size=page_size)
+    finally:
+        db.close()
+
+
+@app.get("/api/admin/conversations/{session_id}")
+async def admin_conversation_detail(session_id: str, request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        item = get_admin_conversation(db, session_id)
+        if not item:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return item
+    finally:
+        db.close()
+
+
+@app.post("/api/admin/conversations/{session_id}/summarize")
+async def admin_conversation_summarize(session_id: str, request: Request, force: bool = False) -> dict[str, Any]:
+    _require_admin_token(request)
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        res = summarize_conversation(db, session_id, force=force)
+        if not res:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return res
+    finally:
+        db.close()
+
+
+@app.delete("/api/admin/conversations/{session_id}")
+async def admin_conversation_delete(session_id: str, request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        ok = delete_conversation(db, session_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        return {"deleted": True, "session_id": session_id}
+    finally:
+        db.close()
+
+
+@app.post("/api/admin/conversations/bulk-delete")
+async def admin_conversations_bulk_delete(req: BulkDeleteRequest, request: Request) -> dict[str, Any]:
+    _require_admin_token(request)
+    if not is_tidb_configured() or SessionLocal is None:
+        raise HTTPException(status_code=503, detail="TiDB is not configured")
+    db = SessionLocal()
+    try:
+        count = bulk_delete_conversations(db, session_ids=req.session_ids, older_than_days=req.older_than_days)
+        return {"deleted_count": count}
+    finally:
+        db.close()
+
+
+@app.get("/api/admin/analytics/demand")
+async def admin_demand_analytics(
+    request: Request,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    category: Optional[str] = None,
+) -> dict[str, Any]:
+    _require_admin_token(request)
+    if not is_tidb_configured() or SessionLocal is None:
+        return {"total_conversations": 0}
+    db = SessionLocal()
+    try:
+        return get_customer_demand_analytics(db, date_from=date_from, date_to=date_to, category=category)
+    finally:
+        db.close()
 
 
 @app.post("/api/agents/test", response_model=ChatResponse)

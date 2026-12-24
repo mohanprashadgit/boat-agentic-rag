@@ -42,13 +42,14 @@ rag_project/
 
 ---
 
-## TiDB Cloud `BOAT_RAG` Schema (5 Tables)
+## TiDB Cloud `BOAT_RAG` Schema (5 Core RAG Tables + 2 Chat/Analytics Tables)
 
 1. `products` — 1,066 official boAt products (price, original_price, discount, rating, stock, specs, `content_hash`, `last_verified_at`)
 2. `variants` — Product colour/SKU variants linked via `product_id`
 3. `media` — Deduplicated product images & metadata (`content_hash`, `local_path`, `original_url`)
 4. `knowledge` — 2,223 FAQs, warranty, return/refund, delivery, customer care, service centre & manual documents
 5. `embeddings` — 1024-dimensional `VECTOR(1024)` `BAAI/bge-m3` chunks (`10,084` total chunks)
+6. `chat_sessions` & `chat_messages` — Separate customer conversation persistence, cached Gemini summaries, and real Customer Demand Analytics (Admin-protected)
 
 ---
 

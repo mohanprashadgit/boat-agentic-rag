@@ -145,8 +145,22 @@ def get_workflow_definition() -> dict[str, Any]:
     }
 
 
+_IDENTITY_RE = re.compile(
+    r"\b(?:who are you|what are you|what can you do|introduce yourself|nee yaar|neenga yaar)\b|நீங்கள் யார்|உங்களைப் பற்றி",
+    re.I,
+)
+_OUT_OF_SCOPE_RE = re.compile(
+    r"\b(?:write python|python code|javascript|react code|html code|css code|prime minister|president|election|politics|parliament|recipe|biryani|weather forecast|cricket score|stock market|iphone|samsung galaxy|macbook|pixel phone|oneplus phone|jbl flip|sony wh-1000)\b",
+    re.I,
+)
+
+
 def _classify_intent(query: str, history: list[dict[str, Any]]) -> str:
     q = (query or "").lower().strip()
+    if _IDENTITY_RE.search(q):
+        return "identity_inquiry"
+    if _OUT_OF_SCOPE_RE.search(q) and "boat" not in q:
+        return "out_of_scope"
     if any(w in q for w in ("warranty", "guarantee")):
         return "warranty_inquiry"
     if any(w in q for w in ("return", "refund", "replace", "replacement", "exchange")):
@@ -196,17 +210,23 @@ def _intent_router_node(state: AgentState) -> AgentState:
         }
 
     intent = _classify_intent(query, history)
-    result = {"language":lang,"intent":intent,"injection_blocked":False}
+    result = {"language": lang, "intent": intent, "injection_blocked": False}
     route = _route_after_intent(result)
-    if route in ("product_specialist","comparison_specialist") or state.get("selected"):
-        result.update(shopping.resolve({**state,**result}))
-    result["timeline"]=[{"node":"Intent Router","status":"completed",
-        "duration_ms":round((time.perf_counter()-t0)*1000,2),"detail":result["intent"]}]
+    if route in ("product_specialist", "comparison_specialist") or state.get("selected"):
+        result.update(shopping.resolve({**state, **result}))
+    if result.get("intent") == "out_of_scope":
+        result["injection_blocked"] = False
+    result["timeline"] = [{"node": "Intent Router", "status": "completed",
+        "duration_ms": round((time.perf_counter()-t0)*1000, 2), "detail": result["intent"]}]
     return result
 
 
 def _route_after_intent(state: AgentState) -> str:
-    if state.get("injection_blocked") or state.get("intent") == "general_conversation":
+    if state.get("injection_blocked") or state.get("intent") in (
+        "general_conversation",
+        "identity_inquiry",
+        "out_of_scope",
+    ):
         return "general_greeting"
     intent = state.get("intent", "product_search")
     if intent == "clarification":
@@ -408,19 +428,35 @@ def _response_generator_node(state: AgentState) -> AgentState:
     timeline = list(state.get("timeline") or [])
     cfg = get_gemini_config()
 
-    if state.get("injection_blocked"):
-        timeline.append({"node": "Response Generator", "status": "completed", "duration_ms": round((time.perf_counter()-t0)*1000,3), "detail": "Returned safety refusal"})
+    if state.get("injection_blocked") or intent == "out_of_scope":
+        scope_msg = {
+            "Tamil": "நான் உங்கள் boAt ஷாப்பிங் உதவியாளர். boAt தயாரிப்புகள், ஒப்பீடுகள், பரிந்துரைகள் மற்றும் வாடிக்கையாளர் சேவையில் மட்டுமே உதவ முடியும்.",
+            "Tanglish": "Naan unga boAt shopping assistant. boAt products, comparisons, recommendations matrum customer support-la mattum dhaan help panna mudiyum.",
+        }.get(
+            lang,
+            "I'm your boAt shopping assistant. I can help you with boAt products, comparisons, recommendations and customer support.",
+        )
+        timeline.append({"node": "Response Generator", "status": "completed", "duration_ms": round((time.perf_counter()-t0)*1000,3), "detail": "Strict boAt-only scope guard"})
         return {
-            "answer": "I can only help with boAt products, comparisons, and official customer support using verified catalog data.",
+            "answer": scope_msg,
+            "response_type": "blocked",
             "follow_up_suggestions": ["Best earbuds under ₹1,500", "Compare two boAt headphones", "Explain boAt warranty policy"],
             "token_usage": {"model": cfg["model"], "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "gemini_called": False},
             "timeline": timeline,
         }
 
-    if intent == "general_conversation":
-        timeline.append({"node": "Response Generator", "status": "completed", "duration_ms": round((time.perf_counter()-t0)*1000,3), "detail": "Deterministic greeting"})
+    if intent in ("general_conversation", "identity_inquiry"):
+        greet_msg = {
+            "Tamil": "வணக்கம்! நான் boAt AI ஷாப்பிங் உதவியாளர். boAt இயர்பட்ஸ், ஹெட்போன்ஸ், ஸ்மார்ட்வாட்ச், ஸ்பீக்கர்கள், ஒப்பீடுகள் மற்றும் வாரண்டி தகவல்களுக்கு உதவத் தயாராக இருக்கிறேன்!",
+            "Tanglish": "Vanakkam! Naan unga boAt AI shopping assistant. Earbuds, headphones, smartwatches, speakers recommend panna, compare panna, illa warranty details paaka kekkalaam!",
+        }.get(
+            lang,
+            "Vanakkam! I'm your boAt AI shopping assistant. I can help you find, compare, and understand boAt audio, wearables, and official support.",
+        )
+        timeline.append({"node": "Response Generator", "status": "completed", "duration_ms": round((time.perf_counter()-t0)*1000,3), "detail": "Greeting / Identity"})
         return {
-            "answer": "Vanakkam! I am the boAt AI Shopping Assistant. Ask me for earbuds under a budget, compare headphones, or check official warranty and service centre details.",
+            "answer": greet_msg,
+            "response_type": "greeting",
             "follow_up_suggestions": ["Best wireless earbuds under ₹1,500 for gym", "Headphones under ₹2,000 for gaming", "Explain boAt warranty policy"],
             "token_usage": {"model": cfg["model"], "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "gemini_called": False},
             "timeline": timeline,
@@ -595,7 +631,7 @@ def run_agent_workflow(db: Session, req: ChatRequest) -> ChatResponse:
             summary_by_need=comp_raw.get("summary_by_need", []),
         )
 
-    kind = "blocked" if final_state.get("injection_blocked") else "greeting" if final_state["intent"]=="general_conversation" else "support"
+    kind = "blocked" if (final_state.get("injection_blocked") or final_state.get("intent") == "out_of_scope") else "greeting" if final_state.get("intent") in ("general_conversation", "identity_inquiry") else "support"
     return ChatResponse(
         response_type=final_state.get("response_type",kind),
         context=final_state.get("context") or {},

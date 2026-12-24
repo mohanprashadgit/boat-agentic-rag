@@ -23,6 +23,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  TrendingUp,
   X,
 } from 'lucide-react'
 import { useApp } from '@/context/AppContext'
@@ -51,6 +52,7 @@ const ADMIN_NAV: NavItem[] = [
   { label: 'TiDB & Vectors', to: '/admin/database', icon: Database },
   { label: 'AI Studio', to: '/admin/pipeline', icon: GitBranch },
   { label: 'Conversations', to: '/admin/conversations', icon: MessageSquare },
+  { label: 'Customer Intel', to: '/admin/intelligence', icon: TrendingUp },
   { label: 'Settings', to: '/admin/settings', icon: Settings },
 ]
 

@@ -45,7 +45,7 @@ import {
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { SoundWaveVisualizer } from '@/components/ui/MotionPrimitives'
-import { fetchAiStatus, sendChatMessage, streamChatMessage } from '@/services/api'
+import { fetchAiStatus, fetchCustomerChats, sendChatFeedback, sendChatMessage, streamChatMessage } from '@/services/api'
 import { type ChatMessage, type ChatSession, INITIAL_WELCOME_MESSAGE } from '@/data/chatMock'
 import { cn } from '@/lib/utils'
 
@@ -89,6 +89,29 @@ export function ChatbotPage() {
   useEffect(() => {
     fetchAiStatus().then((st) => {
       if (st) setAiStatus(st)
+    })
+    fetchCustomerChats().then((remote) => {
+      if (!remote.length) return
+      setSessions((prev) => {
+        const known = new Set(prev.map((s) => s.id))
+        const added: ChatSession[] = remote
+          .filter((r) => !known.has(r.session_id))
+          .map((r) => ({
+            id: r.session_id,
+            title: r.title || 'boAt Chat',
+            updatedAt: r.updated_at?.slice(0, 10) || 'Saved',
+            messages: [
+              INITIAL_WELCOME_MESSAGE,
+              {
+                id: `saved-${r.session_id}`,
+                role: 'assistant',
+                content: r.summary?.requirements_and_budget || `Saved session (${r.message_count} messages)`,
+                timestamp: r.updated_at?.slice(11, 16) || 'Saved',
+              },
+            ],
+          }))
+        return added.length ? [...prev, ...added] : prev
+      })
     })
   }, [])
 
@@ -135,9 +158,18 @@ export function ChatbotPage() {
         product_ids: m.choices?.map((p) => p.product_id) ?? m.products?.map((p) => p.product_id) ?? [],
       }))
 
+    const effectiveSessionId =
+      activeSessionId === 'start' ? `session-${Date.now()}` : activeSessionId
+    if (activeSessionId === 'start') {
+      setSessions((prev) =>
+        prev.map((s) => (s.id === 'start' ? { ...s, id: effectiveSessionId } : s))
+      )
+      setActiveSessionId(effectiveSessionId)
+    }
+
     setSessions((prev) =>
       prev.map((s) =>
-        s.id === activeSessionId
+        s.id === effectiveSessionId
           ? {
               ...s,
               title: s.messages.length <= 1 ? trimmed.slice(0, 34) : s.title,
@@ -197,7 +229,7 @@ export function ChatbotPage() {
     const streamed = await streamChatMessage(
       {
         message: trimmed,
-        session_id: activeSessionId,
+        session_id: effectiveSessionId,
         history: historyPayload,
         context,
         selected_product_ids: ids,
@@ -210,7 +242,7 @@ export function ChatbotPage() {
           finalHandled = true
           const reply = buildAssistantReply(data)
           setSessions((prev) =>
-            prev.map((s) => (s.id === activeSessionId ? { ...s, messages: [...s.messages, reply] } : s)),
+            prev.map((s) => (s.id === effectiveSessionId ? { ...s, messages: [...s.messages, reply] } : s)),
           )
         },
         onError: (errMsg) => setNotice(errMsg),
@@ -222,7 +254,7 @@ export function ChatbotPage() {
         ? null
         : await sendChatMessage({
             message: trimmed,
-            session_id: activeSessionId,
+            session_id: effectiveSessionId,
             history: historyPayload,
             context,
             selected_product_ids: ids,
@@ -231,7 +263,7 @@ export function ChatbotPage() {
       if (apiRes) {
         const reply = buildAssistantReply(apiRes)
         setSessions((prev) =>
-          prev.map((s) => (s.id === activeSessionId ? { ...s, messages: [...s.messages, reply] } : s)),
+          prev.map((s) => (s.id === effectiveSessionId ? { ...s, messages: [...s.messages, reply] } : s)),
         )
       } else {
         const reply: ChatMessage = {
@@ -242,7 +274,7 @@ export function ChatbotPage() {
           isError: true,
         }
         setSessions((prev) =>
-          prev.map((s) => (s.id === activeSessionId ? { ...s, messages: [...s.messages, reply] } : s)),
+          prev.map((s) => (s.id === effectiveSessionId ? { ...s, messages: [...s.messages, reply] } : s)),
         )
       }
     }
@@ -669,7 +701,10 @@ export function ChatbotPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setFeedback((f) => ({ ...f, [msg.id]: 'up' }))}
+                          onClick={() => {
+                            setFeedback((f) => ({ ...f, [msg.id]: 'up' }))
+                            void sendChatFeedback(activeSessionId, 'up')
+                          }}
                           aria-label="Helpful response"
                           className={cn(
                             'cursor-pointer p-1.5 rounded-lg hover:bg-[var(--bg-surface)]',
@@ -680,7 +715,10 @@ export function ChatbotPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setFeedback((f) => ({ ...f, [msg.id]: 'down' }))}
+                          onClick={() => {
+                            setFeedback((f) => ({ ...f, [msg.id]: 'down' }))
+                            void sendChatFeedback(activeSessionId, 'down')
+                          }}
                           aria-label="Unhelpful response"
                           className={cn(
                             'cursor-pointer p-1.5 rounded-lg hover:bg-[var(--bg-surface)]',
@@ -757,8 +795,11 @@ export function ChatbotPage() {
             e.preventDefault()
             sendMessage(input)
           }}
-          className="p-3 md:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+          className="p-3 md:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-1.5"
         >
+          <p className="text-[10.5px] text-center text-[var(--text-muted)]">
+            Chats may be saved &amp; reviewed to improve boAt AI service quality.
+          </p>
           <div className="flex items-center gap-2 p-1.5 rounded-full bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
             <button
               type="button"

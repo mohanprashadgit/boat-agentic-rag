@@ -176,8 +176,9 @@ def extract(q, ctx: ShoppingContext, lang: str):
             ),
             system_instruction=(
                 "You are an intelligent boAt sales assistant intent classifier. Understand English, Tamil, Tanglish, typos, slang, and sarcasm. "
-                "Classify message_type into ONE of: clarification_answer, customer_question, ambiguous_response, refusal, correction, preference_change, casual_conversation, new_request, recommendation_or_comparison. "
+                "Classify message_type into ONE of: clarification_answer, customer_question, ambiguous_response, refusal, correction, preference_change, casual_conversation, new_request, recommendation_or_comparison, out_of_scope. "
                 "RULES:\n"
+                "0. If the user asks about unrelated topics (coding, Python, math, politics, weather, recipes, general trivia) or unrelated competitor products (iPhone, Samsung, Sony TV, JBL without boAt), set message_type='out_of_scope' and leave all shopping fields null.\n"
                 "1. If the user asks a question like 'why you need this?', 'athu ethuku unakku?', or 'why are you asking so many questions?', set message_type='customer_question', leave recipient/max_price NULL, write a warm natural conversational_reply in Customer language explaining why it helps (or apologizing if too many questions), and set next_step='recommend' if they are frustrated or 'answer_and_keep_pending' otherwise.\n"
                 "2. If the user refuses ('budget solla virupam illa', 'skip'), set message_type='refusal', skip_or_any=true, and write a friendly non-pressuring conversational_reply.\n"
                 "3. If the user says 'I don't know' / 'theriyala', set message_type='ambiguous_response', skip_or_any=true, and write a helpful conversational_reply.\n"
@@ -463,6 +464,20 @@ def resolve(state):
     else:
         delta, usage, mode = extract(q, ctx, lang)
         conv_reply = update(ctx, q, delta, lang)
+    if delta.get("message_type") == "out_of_scope":
+        return dict(
+            context=ctx.model_dump(),
+            language=lang,
+            intent="out_of_scope",
+            category=None,
+            min_price=None,
+            max_price=None,
+            product_ids=[],
+            features=[],
+            sort_cheapest=False,
+            token_usage=usage,
+            diagnostics={"extraction": mode, "out_of_scope": True},
+        )
     compare_flag = (
         bool(selected)
         or state["intent"] == "product_comparison"

@@ -461,19 +461,41 @@ export async function fetchAgentsWorkflow(): Promise<Record<string, any> | null>
   }
 }
 
+export function getCustomerId(): string {
+  try {
+    const existing = localStorage.getItem('boat_customer_id')
+    if (existing) return existing
+    const id = `cust-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    localStorage.setItem('boat_customer_id', id)
+    return id
+  } catch {
+    return 'cust-session'
+  }
+}
+
+function adminAuthHeaders(): Record<string, string> {
+  try {
+    const tok = localStorage.getItem('boat_admin_token') || ''
+    return tok ? { 'X-Admin-Token': tok } : {}
+  } catch {
+    return {}
+  }
+}
+
 export async function sendChatMessage(payload: {
   message: string
   session_id?: string
-  context?: Record<string,unknown>
-    selected_product_ids?: string[]
-    history?: { role: 'user' | 'assistant'; content: string; product_ids?: string[] }[]
+  context?: Record<string, unknown>
+  selected_product_ids?: string[]
+  history?: { role: 'user' | 'assistant'; content: string; product_ids?: string[] }[]
   language?: string
 }): Promise<Record<string, any> | null> {
   try {
+    const cid = getCustomerId()
     const res = await fetch(`${API_BASE}/api/chat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json', 'X-Customer-Id': cid },
+      body: JSON.stringify({ ...payload, customer_id: cid }),
     })
     if (!res.ok) return null
     return await res.json()
@@ -513,10 +535,11 @@ export async function streamChatMessage(
   }
 ): Promise<boolean> {
   try {
+    const cid = getCustomerId()
     const res = await fetch(`${API_BASE}/api/chat/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json', 'X-Customer-Id': cid },
+      body: JSON.stringify({ ...payload, customer_id: cid }),
       signal: handlers.signal,
     })
     if (!res.ok || !res.body) {
@@ -611,8 +634,112 @@ export async function updateSyncConfig(intervalMinutes: number): Promise<Record<
   try {
     const res = await fetch(`${API_BASE}/api/sync/config`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
       body: JSON.stringify({ interval_minutes: intervalMinutes }),
+    })
+    if (!res.ok) return null
+    return await res.json()
+  } catch {
+    return null
+  }
+}
+
+export async function fetchCustomerChats(): Promise<any[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/customer/chats`, {
+      headers: { 'X-Customer-Id': getCustomerId() },
+    })
+    if (!res.ok) return []
+    const data = await res.json()
+    return Array.isArray(data.sessions) ? data.sessions : []
+  } catch {
+    return []
+  }
+}
+
+export async function sendChatFeedback(sessionId: string, feedback: 'up' | 'down'): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/api/customer/chats/${encodeURIComponent(sessionId)}/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Customer-Id': getCustomerId() },
+      body: JSON.stringify({ feedback }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+export async function fetchAdminConversations(params: {
+  q?: string
+  status?: string
+  category?: string
+  date_from?: string
+  date_to?: string
+  page?: number
+  page_size?: number
+} = {}): Promise<{ total: number; page: number; page_size: number; conversations: any[] }> {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== '' && v !== 'all') qs.set(k, String(v))
+  }
+  const res = await fetch(`${API_BASE}/api/admin/conversations?${qs.toString()}`, {
+    headers: adminAuthHeaders(),
+  })
+  if (!res.ok) return { total: 0, page: 1, page_size: 20, conversations: [] }
+  return await res.json()
+}
+
+export async function fetchAdminConversationDetail(sessionId: string): Promise<any | null> {
+  const res = await fetch(`${API_BASE}/api/admin/conversations/${encodeURIComponent(sessionId)}`, {
+    headers: adminAuthHeaders(),
+  })
+  if (!res.ok) return null
+  return await res.json()
+}
+
+export async function summarizeAdminConversation(sessionId: string, force = false): Promise<any | null> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/conversations/${encodeURIComponent(sessionId)}/summarize?force=${force}`,
+    { method: 'POST', headers: adminAuthHeaders() }
+  )
+  if (!res.ok) return null
+  return await res.json()
+}
+
+export async function deleteAdminConversation(sessionId: string): Promise<boolean> {
+  const res = await fetch(`${API_BASE}/api/admin/conversations/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+    headers: adminAuthHeaders(),
+  })
+  return res.ok
+}
+
+export async function bulkDeleteAdminConversations(body: {
+  session_ids?: string[]
+  older_than_days?: number
+}): Promise<{ deleted_count: number } | null> {
+  const res = await fetch(`${API_BASE}/api/admin/conversations/bulk-delete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) return null
+  return await res.json()
+}
+
+export async function fetchCustomerDemandAnalytics(params: {
+  date_from?: string
+  date_to?: string
+  category?: string
+} = {}): Promise<Record<string, any> | null> {
+  try {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) {
+      if (v && v !== 'all') qs.set(k, v)
+    }
+    const res = await fetch(`${API_BASE}/api/admin/analytics/demand?${qs.toString()}`, {
+      headers: adminAuthHeaders(),
     })
     if (!res.ok) return null
     return await res.json()
