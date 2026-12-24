@@ -10,7 +10,7 @@ _NON_PRODUCT_RE = re.compile(
     re.I,
 )
 _WATCH_EXCLUDE_RE = re.compile(
-    r"\b(?:cable|charger|adapter|strap|dock|case|cover|pouch|earbud|airdope|headphone|speaker|earphone|ring|earpod)\b",
+    r"\b(?:cables?|chargers?|adapters?|straps?|docks?|cases?|covers?|pouches|earbuds?|airdopes?|headphones?|speakers?|earphones?|rings?|earpods?)\b",
     re.I,
 )
 _DEAL_STOCK_RE = re.compile(r"\s*\bdeal\s*stock\b", re.I)
