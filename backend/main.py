@@ -377,7 +377,7 @@ async def serve_media(subpath: str) -> FileResponse:
     target = (images_root / rel).resolve()
     if not target.is_relative_to(images_root) or not target.is_file():
         raise HTTPException(status_code=404, detail="Media file not found")
-    return FileResponse(target)
+    return FileResponse(target, headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/api/urls")

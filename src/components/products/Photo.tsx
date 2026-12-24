@@ -49,7 +49,7 @@ function isolate(img: HTMLImageElement) {
 export const shortName = (name: string) => name.split(/\s*[|–]\s*/)[0].trim()
 export function Photo({
   src: original = '',
-  fallback,
+  fallback = '/images/products/rockerz-450.jpg',
   ...props
 }: ImgHTMLAttributes<HTMLImageElement> & { fallback?: string }) {
   const [failed, fail] = useState('')
@@ -58,13 +58,18 @@ export function Photo({
   return (
     <img
       key={src}
+      loading="lazy"
+      decoding="async"
       {...props}
       draggable={false}
       crossOrigin={plain === src ? undefined : 'anonymous'}
       src={cache.get(src) || src}
-      onError={() => {
+      onError={(e) => {
         if (plain !== src) setPlain(src)
-        else if (fallback) fail(original)
+        else if (fallback && original !== failed) fail(original)
+        else if (e.currentTarget.src && !e.currentTarget.src.endsWith('/images/products/rockerz-450.jpg')) {
+          e.currentTarget.src = '/images/products/rockerz-450.jpg'
+        }
       }}
       onLoad={({ currentTarget: img }) => {
         if (plain === src || img.src.startsWith('data:')) return

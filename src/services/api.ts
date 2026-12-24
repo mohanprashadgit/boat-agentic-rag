@@ -85,12 +85,12 @@ function normalizeCategory(raw: string, title = ''): ProductCategory {
 export function mapBackendProduct(raw: Record<string, any>): Product {
   const cat = normalizeCategory(String(raw.category || 'Headphones'), String(raw.name || ''))
   const localImg = raw.local_image_path ? `${API_BASE}/api/media/${String(raw.local_image_path)}` : null
-  const primaryImg = localImg || raw.image_url || '/images/products/rockerz-450.jpg'
+  const primaryImg = raw.image_url || localImg || '/images/products/rockerz-450.jpg'
   const localGallery: string[] = Array.isArray(raw.local_gallery_images)
     ? raw.local_gallery_images.map((p: string) => `${API_BASE}/api/media/${p}`)
     : []
   const remoteGallery: string[] = Array.isArray(raw.gallery_images) ? raw.gallery_images : []
-  const gallery = localGallery.length > 0 ? [primaryImg, ...localGallery] : remoteGallery.length > 0 ? remoteGallery : [primaryImg]
+  const gallery = remoteGallery.length > 0 ? remoteGallery : localGallery.length > 0 ? [primaryImg, ...localGallery] : [primaryImg]
 
   const specs = (raw.specifications && typeof raw.specifications === 'object') ? raw.specifications : {}
   const price = typeof raw.price === 'number' ? raw.price : 999

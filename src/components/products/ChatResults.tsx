@@ -37,8 +37,8 @@ function Picture({ p }: { p: Choice }) {
     <Link to={detail(p)}>
       <Photo
         loading="lazy"
-        src={p.local_image_path ? '/api/media/' + p.local_image_path : p.image_url}
-        fallback={p.image_url}
+        src={p.image_url || (p.local_image_path ? '/api/media/' + p.local_image_path : undefined)}
+        fallback={p.local_image_path ? '/api/media/' + p.local_image_path : '/images/products/rockerz-450.jpg'}
         alt={p.name}
       />
     </Link>

@@ -265,7 +265,12 @@ export function AdminCatalogPage() {
                       {grp.images.length} img
                     </span>
                     <img
-                      src={`/api/media/${first.local_path}`}
+                      src={first.original_url || `/api/media/${first.local_path}`}
+                      onError={(e) => {
+                        if (first.local_path && !e.currentTarget.src.includes('/api/media/')) {
+                          e.currentTarget.src = `/api/media/${first.local_path}`
+                        }
+                      }}
                       alt={grp.product?.name || grp.product_id}
                       loading="lazy"
                       className="h-44 w-full object-contain transition-transform duration-300 group-hover:scale-105"
@@ -341,8 +346,18 @@ export function AdminCatalogPage() {
                   <div className="md:col-span-6 space-y-3">
                     <div className="relative h-[clamp(300px,44vh,540px)] rounded-3xl bg-white flex items-center justify-center p-4 overflow-hidden">
                       <img
-                        src={`/api/media/${selectedMediaGroup.images[galleryIdx]?.local_path}`}
+                        src={
+                          selectedMediaGroup.images[galleryIdx]?.original_url ||
+                          `/api/media/${selectedMediaGroup.images[galleryIdx]?.local_path}`
+                        }
+                        onError={(e) => {
+                          const lp = selectedMediaGroup.images[galleryIdx]?.local_path
+                          if (lp && !e.currentTarget.src.includes('/api/media/')) {
+                            e.currentTarget.src = `/api/media/${lp}`
+                          }
+                        }}
                         alt={selectedMediaGroup.product_id}
+                        loading="lazy"
                         className={cn(
                           'w-full h-full object-contain transition-transform duration-300',
                           zoomed && 'scale-150 cursor-zoom-out'
@@ -401,8 +416,14 @@ export function AdminCatalogPage() {
                           )}
                         >
                           <img
-                            src={`/api/media/${im.local_path}`}
+                            src={im.original_url || `/api/media/${im.local_path}`}
+                            onError={(e) => {
+                              if (im.local_path && !e.currentTarget.src.includes('/api/media/')) {
+                                e.currentTarget.src = `/api/media/${im.local_path}`
+                              }
+                            }}
                             alt=""
+                            loading="lazy"
                             className="w-full h-full object-contain"
                           />
                         </button>

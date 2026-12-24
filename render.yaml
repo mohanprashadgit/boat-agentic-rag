@@ -30,16 +30,6 @@ services:
         value: "false"
       - key: SYNC_INTERVAL_MINUTES
         value: "360"
-      - key: MEDIA_PUBLIC_BASE_URL
-        sync: false
-      - key: R2_ENDPOINT_URL
-        sync: false
-      - key: R2_BUCKET_NAME
-        sync: false
-      - key: R2_ACCESS_KEY_ID
-        sync: false
-      - key: R2_SECRET_ACCESS_KEY
-        sync: false
 
   - type: web
     name: boat-rag-frontend

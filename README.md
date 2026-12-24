@@ -111,4 +111,4 @@ npm run build
    - Required Env Var: `VITE_API_BASE_URL` pointing to the deployed `boat-rag-backend` URL.
 4. **Database & Media**:
    - **TiDB Cloud Serverless**: **$0 / month** free tier (up to 5 GiB storage).
-   - **Cloudflare R2** (optional persistent media): **$0 / month** free tier (10 GB storage, 0 egress); currently falls back to `/api/media/*` until `MEDIA_PUBLIC_BASE_URL` + `R2_*` credentials are configured.
+   - **Product Images**: **$0 / month** — serves official verified boAt CDN `image_url`s stored in TiDB (`1,066 / 1,066` products) with lazy loading, in-memory caching, and local `/api/media/*` dev fallback. Cloudflare R2 is completely optional and not required.
