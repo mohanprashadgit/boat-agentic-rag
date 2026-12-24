@@ -470,8 +470,6 @@ async def _warmup_tidb_pool() -> None:
                 db = SessionLocal()
                 try:
                     query_categories(db)
-                    query_products(db, limit=1500)
-                    query_knowledge(db)
                 finally:
                     db.close()
             except Exception:

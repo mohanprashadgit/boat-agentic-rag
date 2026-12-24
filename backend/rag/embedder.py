@@ -43,6 +43,11 @@ _JOB_LOCK = threading.Lock()
 
 def get_bge_m3_model() -> Any:
     """Lazy-loads BAAI/bge-m3 once and reuses it across requests and batches."""
+    import os
+
+    provider = (os.getenv("EMBEDDING_PROVIDER") or "local").strip().lower()
+    if provider == "cloudflare":
+        raise RuntimeError("Local BGE-M3 loading is disabled when EMBEDDING_PROVIDER=cloudflare.")
     global _MODEL_INSTANCE
     if _MODEL_INSTANCE is not None:
         return _MODEL_INSTANCE

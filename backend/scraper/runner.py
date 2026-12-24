@@ -6,7 +6,6 @@ import os
 import time
 from typing import Any
 
-from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
 import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential
 
@@ -299,6 +298,8 @@ class ScrapeManager:
                     url_registry.append({"url": u, "status": "irrelevant" if "/blogs/" in u.lower() else "skipped", "type": t})
 
             self._log(f"INFO Crawling {len(support_queue)} support, FAQ, policy, service centre & tech pages...")
+            from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
+
             browser_cfg = BrowserConfig(headless=True, verbose=False)
             crawl_cfg = CrawlerRunConfig(verbose=False)
             discovered_pdfs: set[str] = set()
