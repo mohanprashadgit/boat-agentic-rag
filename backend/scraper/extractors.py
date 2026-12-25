@@ -113,6 +113,36 @@ def extract_specs_from_text(text: str) -> dict[str, Any]:
     return specs
 
 
+def extract_product_page_fields(html: str, handle: str) -> dict:
+    """Read product-scoped metadata and specification rows from the canonical page."""
+    soup = BeautifulSoup(html, "lxml")
+    canonical = soup.select_one('link[rel="canonical"]')
+    if not canonical or str(canonical.get("href", "")).rstrip("/").split("/")[-1] != handle:
+        return {}
+    meta = soup.select_one('meta[property="og:description"], meta[name="description"]')
+    description = str(meta.get("content", "")).strip() if meta else ""
+    specs = {}
+    highlights = []
+    aliases = {"playtime": "battery_life", "playback_time": "battery_life", "beast_mode": "gaming_latency"}
+    warranty = None
+    for row in soup.select(".specs-item"):
+        label, value = row.select_one(".spec-type"), row.select_one(".spec")
+        if not label or not value:
+            continue
+        key = re.sub(r"[^a-z0-9]+", "_", label.get_text(" ", strip=True).lower()).strip("_")
+        text = value.get_text(" ", strip=True)
+        if not text or not key or key in {"name", "category"} or key.startswith(("mrp", "for_consumer")):
+            continue
+        if key == "warranty":
+            warranty = text
+        key = aliases.get(key, key)
+        specs[key] = text
+        if key in {"battery_life", "driver_size", "gaming_latency", "bluetooth_version", "water_resistance", "anc"}:
+            highlights.append(f"{label.get_text(' ', strip=True)}: {text}")
+    return dict(description=description, specifications=specs, highlights=highlights,
+                features=highlights, warranty=warranty)
+
+
 def extract_shopify_product(
     product_json: dict[str, Any],
     html_text: Optional[str],
@@ -214,6 +244,15 @@ def extract_shopify_product(
     highlights = [li.get_text(" ", strip=True) for li in soup_body.find_all("li") if li.get_text(strip=True)][:6]
     content_hash = sha256_text(json.dumps({"id": handle, "price": main_price, "desc": description}, sort_keys=True))
 
+    page = extract_product_page_fields(html_text, handle) if html_text else {}
+    description = description or page.get("description", "")
+    specs.update(page.get("specifications", {}))
+    highlights = highlights or page.get("highlights", [])
+    warranty_match = re.search(r"\b(\d+)\s*[- ]?\s*(years?|months?)\s+(?:manufacturer(?:’s|\x27s)?\s+)?warranty\b", description, re.I)
+    warranty = page.get("warranty") or specs.get("warranty")
+    if not warranty and warranty_match:
+        warranty = f"{warranty_match[1]} {warranty_match[2].title()}"
+
     record = ProductRecord(
         product_id=handle,
         sku=variants[0].sku if variants else None,
@@ -221,8 +260,9 @@ def extract_shopify_product(
         brand="boAt",
         category=category,
         subcategory=raw_type or None,
-        description=description[:1500],
+        description=description,
         highlights=highlights,
+        features=page.get("features", []),
         tags=tags[:12],
         price=main_price,
         original_price=orig_price,
@@ -233,7 +273,7 @@ def extract_shopify_product(
         in_stock=any_in_stock if variants else None,
         variants=variants,
         specifications=specs,
-        warranty="1 Year" if "1 year" in extra_text.lower() else None,
+        warranty=warranty,
         image_url=gallery_images[0] if gallery_images else None,
         gallery_images=gallery_images[:8],
         video_urls=[v.video_url for v in video_records],

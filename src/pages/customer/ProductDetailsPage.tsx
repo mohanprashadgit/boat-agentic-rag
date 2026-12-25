@@ -136,6 +136,10 @@ function ProductView({product, allProducts}: {product: Product; allProducts: Pro
       base.push(['Connectivity', s.bluetooth], ['Charging / Power', s.charging])
     }
     base.push(['Warranty', product.warranty || s.warranty], ['SKU', displaySku])
+    const shown = new Set(base.map(([, value]) => value))
+    for (const [key, value] of Object.entries(product.raw_specifications ?? {})) {
+      if (!shown.has(value)) base.push([key.replaceAll("_", " "), value])
+    }
     return base.filter(([, val]) => val && val !== 'Not Available' && val !== 'N/A')
   }, [displaySku, product])
 
@@ -322,7 +326,7 @@ function ProductView({product, allProducts}: {product: Product; allProducts: Pro
           )}
 
           {product.description && (
-            <p className="body-3 text-[var(--text-secondary)]">{product.description}</p>
+            <details className="body-3 break-words text-[var(--text-secondary)]" open={product.description.length < 220}><summary className="cursor-pointer font-semibold">Product description</summary><p className="mt-2">{product.description}</p></details>
           )}
 
           {product.highlights.length > 0 && (

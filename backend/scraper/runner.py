@@ -210,10 +210,28 @@ class ScrapeManager:
             # Download product images concurrently (bounded semaphore) & build validated ProductRecords
             sem = asyncio.Semaphore(8)
 
+            page_lock = asyncio.Lock()
+            product_pages_throttled = False
+
             async def _process_product(handle: str) -> None:
+                nonlocal product_pages_throttled
                 pdata = raw_products_by_handle[handle]
                 p_url = f"https://www.boat-lifestyle.com/products/{handle}"
-                prod, vids = extract_shopify_product(pdata, None, p_url)
+                html = None
+                if not pdata.get("body_html") and not product_pages_throttled:
+                    async with page_lock:
+                        if not product_pages_throttled:
+                            try:
+                                response = await client.get(p_url, timeout=15, follow_redirects=True)
+                                if response.status_code == 429:
+                                    product_pages_throttled = True
+                                    self._log("WARN Official product pages rate-limited; skipping page enrichment")
+                                elif response.is_success:
+                                    html = response.text
+                            except httpx.RequestError:
+                                self._log(f"WARN Could not enrich {handle}")
+                            await asyncio.sleep(0.35)
+                prod, vids = extract_shopify_product(pdata, html, p_url)
                 async with sem:
                     if prod.image_url:
                         img_rec = await media.download_image(

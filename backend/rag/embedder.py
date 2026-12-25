@@ -175,7 +175,7 @@ def _fetch_existing_hashes(db) -> dict[str, str]:
     return {str(r[0]): str(r[1] or "") for r in rows}
 
 
-def _upsert_embedding_batch(db, chunks: list[TextChunk], vectors: list[list[float]]) -> None:
+def _upsert_embedding_batch(db, chunks: list[TextChunk], vectors: list[list[float]], *, commit: bool = True) -> None:
     now_iso = datetime.now(timezone.utc).isoformat()
     payload = []
     for chunk, vec in zip(chunks, vectors):
@@ -205,7 +205,8 @@ def _upsert_embedding_batch(db, chunks: list[TextChunk], vectors: list[list[floa
         created_at=stmt.inserted.created_at,
     )
     db.execute(stmt)
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def run_embedding_pipeline(

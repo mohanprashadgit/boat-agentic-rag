@@ -78,7 +78,9 @@ export function ProductPreviewModal({
     ['Water Resistance', product.specifications.water_resistance],
     ['Warranty', product.warranty || product.specifications.warranty],
   ]
-  const specItems = rawSpecItems.filter(([, val]) => val && val !== 'Not Available' && val !== 'N/A')
+  const displayed = new Set(rawSpecItems.map(([, value]) => value))
+  const additional = Object.entries(product.raw_specifications ?? {}).filter(([, value]) => !displayed.has(value))
+  const specItems = [...rawSpecItems, ...additional.map(([key, value]) => [key.replaceAll('_', ' '), value])].filter(([, val]) => val && val !== 'Not Available' && val !== 'N/A')
 
   const desc = product.description || ''
   const isLongDesc = desc.length > 180
