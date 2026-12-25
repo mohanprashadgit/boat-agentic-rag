@@ -31,6 +31,7 @@ import {
 } from 'lucide-react'
 import { useCatalogData } from '@/hooks/useCatalogData'
 import {
+  knowledgeGaps,
   fetchCoverageReport,
   fetchDatabaseStatus,
   fetchRagStats,
@@ -100,6 +101,11 @@ function ChartCard({
 }
 
 export function AdminOverviewPage() {
+  const [support,setSupport]=useState<Awaited<ReturnType<typeof knowledgeGaps>>>()
+  useEffect(()=>{knowledgeGaps().then(setSupport).catch(()=>{})},[])
+  const gaps=support?.items || []
+  const open=gaps.filter(g=>g.status==='open')
+
   const [activeTab, setActiveTab] = useState<(typeof SUB_TABS)[number]>('Overview')
   const [snapshotFilter, setSnapshotFilter] = useState<'latest' | '24h' | 'all'>('latest')
   const [expandedChart, setExpandedChart] = useState<{ title: string; content: React.ReactNode } | null>(null)
@@ -335,6 +341,10 @@ export function AdminOverviewPage() {
 
   return (
     <div className="space-y-5">
+      <section className="glass-panel rounded-3xl p-5"><h2 className="heading-4">Support requests</h2>
+        {support ? <><p>{open.length} open questions · {gaps.length ? Math.round(100*gaps.filter(g=>g.status==='resolved').length/gaps.length)+'%' : '—'} resolved · {open.reduce((sum,g)=>sum+g.pending,0)} pending email requests</p>
+        {!!open.length && <ResponsiveContainer width="100%" height={160}><BarChart data={[...open].sort((a,b)=>b.frequency-a.frequency).slice(0,5)}><XAxis dataKey="category"/><Tooltip labelFormatter={(_,items)=>items[0]?.payload?.missing}/><Bar dataKey="frequency" fill="#bd092c"/></BarChart></ResponsiveContainer>}
+        <Link to="/admin/knowledge-base">Review knowledge gaps →</Link></> : <p>Support statistics unavailable.</p>}</section>
       {/* Header Banner */}
       <div className="relative overflow-hidden rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5 md:p-6">
         <FlowingRedWave className="absolute right-0 top-0 w-2/3 h-full opacity-20" />

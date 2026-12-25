@@ -58,7 +58,7 @@ rag_project/
 Copy `.env.example` to `.env` and configure:
 - **TiDB Cloud**: `TIDB_HOST`, `TIDB_PORT=4000`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE=BOAT_RAG`, `TIDB_SSL_VERIFY=true`
 - **Gemini AI**: `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`
-- **Security & CORS**: `FRONTEND_ORIGIN`, `ADMIN_API_TOKEN` (protects `/api/scraping/*`, `/api/rag/embed/*`, `/api/agents/test`, `/api/sync/*`)
+- **Security & CORS**: `FRONTEND_ORIGIN`, `BOAT_ADMIN_USER`, `BOAT_ADMIN_HASH` (staff sessions protect `/api/scraping/*`, `/api/rag/embed/*`, `/api/agents/test`, `/api/sync/*`)
 - **Incremental Sync**: `ENABLE_AUTO_SYNC=false`, `SYNC_INTERVAL_MINUTES=360`
 - **Object Storage (Cloudflare R2)**: `MEDIA_PUBLIC_BASE_URL`, `R2_ENDPOINT_URL`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
 - **Frontend**: `VITE_API_BASE_URL` (for production builds pointing to the Render backend)
@@ -106,10 +106,31 @@ npm run build
 1. Connect the GitHub repository (`mohanprashadgit/boat-agentic-rag`) in Render using `render.yaml`.
 2. **Backend (`boat-rag-backend`, Docker `--workers 1`, health check `/api/health`)**:
    - Plan: **Render Free (512 MB RAM)** at **$0 / month** when using `EMBEDDING_PROVIDER=cloudflare` (`@cf/baai/bge-m3`, `84.7 MB` RSS measured without local PyTorch; `cos_vs_local = 0.999999`, `100% Hit@5`, `92.5% Recall@5`, `1.0 MRR`, `353.1 ms` avg latency; 10,000 free Neurons/day). Switch to `EMBEDDING_PROVIDER=local` on Render Standard (2 GB RAM) if running BGE-M3 in-process.
-   - Required Env Vars: `TIDB_HOST`, `TIDB_PORT=4000`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE=BOAT_RAG`, `TIDB_SSL_VERIFY=true`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `EMBEDDING_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `FRONTEND_ORIGIN`, `ADMIN_API_TOKEN`, `ENABLE_AUTO_SYNC=false`, `SYNC_INTERVAL_MINUTES=360`.
+   - Required Env Vars: `TIDB_HOST`, `TIDB_PORT=4000`, `TIDB_USER`, `TIDB_PASSWORD`, `TIDB_DATABASE=BOAT_RAG`, `TIDB_SSL_VERIFY=true`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `EMBEDDING_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `FRONTEND_ORIGIN`, `BOAT_ADMIN_USER`, `BOAT_ADMIN_HASH`, `BOAT_CUSTOMER_SECRET`, `ENABLE_AUTO_SYNC=false`, `SYNC_INTERVAL_MINUTES=360`.
 3. **Frontend (`boat-rag-frontend`, Static Site)**:
    - Build Command: `npm ci && npm run build`, Publish Dir: `dist`, SPA rewrite `/* -> /index.html` (**$0 / month**).
    - Required Env Var: `VITE_API_BASE_URL` pointing to the deployed `boat-rag-backend` URL.
 4. **Database & Media**:
    - **TiDB Cloud Serverless**: **$0 / month** free tier (up to 5 GiB storage).
    - **Product Images**: **$0 / month** — serves official verified boAt CDN `image_url`s stored in TiDB (`1,066 / 1,066` products) with lazy loading, in-memory caching, and local `/api/media/*` dev fallback. Cloudflare R2 is completely optional and not required.
+
+## Staff access and customer privacy
+
+Configure staff credentials in backend environment variables. Generate a salted PBKDF2 hash with
+`python -m backend.staff_password` and store the output as `BOAT_ADMIN_HASH`. Set
+`BOAT_ADMIN_USER` separately. For production, replace the initial password with a unique password
+of at least 14 characters and restart the service. Short bootstrap passwords cannot sign in to production.
+Use HTTPS. Staff sessions expire after one hour. Five failed sign-ins from a client within
+15 minutes trigger throttling. Session and throttle state use a local SQLite file selected by
+`BOAT_SESSION_DB`. For multiple workers share that file on the same host.
+
+Set a stable random `BOAT_CUSTOMER_SECRET` in the backend secret store before enabling chat.
+The signed, HTTP-only consent cookie identifies the browser for saved chats and deletion.
+Chats created before this change retain their original ownership. Staff can handle deletion requests
+for those records through the protected conversations page.
+
+Knowledge Gaps counts actual recorded turns. Email opt-in is offered only with
+`SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM` set. The optional
+`SMTP_PORT` defaults to 465 for implicit TLS. On resolution, enter a verified answer for
+subscribed customers. To run browser checks against a local production build, set
+`BOAT_TEST_ORIGIN` and run `node tests/storefront-access.mjs`.

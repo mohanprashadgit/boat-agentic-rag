@@ -8,7 +8,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -103,18 +103,46 @@ def _read_json(path: Path, default: Any) -> Any:
 
 
 def _require_admin_token(request: Request) -> None:
-    expected = (os.getenv("ADMIN_API_TOKEN") or "").strip()
-    is_prod = (os.getenv("APP_ENV") or "").lower() == "production" or bool(os.getenv("RENDER"))
-    if not expected:
-        if is_prod:
-            raise HTTPException(
-                status_code=503,
-                detail="ADMIN_API_TOKEN must be configured in production.",
-            )
-        return
-    provided = (request.headers.get("X-Admin-Token") or "").strip()
-    if provided != expected:
-        raise HTTPException(status_code=403, detail="Invalid or missing X-Admin-Token")
+    require_admin(request)
+
+
+from backend.access import router as access_router, customer, require_admin
+from fastapi.responses import JSONResponse, RedirectResponse
+app.include_router(access_router)
+
+
+@app.middleware("http")
+async def administrative_access(request: Request, call_next):
+    path = request.url.path.rstrip("/")
+    if path == "/admin" or path.startswith("/admin/"):
+        try:
+            require_admin(request)
+        except HTTPException:
+            from urllib.parse import quote
+            return RedirectResponse("/staff-login?next=" + quote(path, safe=""), status_code=303)
+    protected = ("/api/admin", "/api/database", "/api/scraping", "/api/sync", "/api/exports",
+                 "/api/urls", "/api/agents", "/api/rag")
+    if request.method != "OPTIONS" and any(path == root or path.startswith(root + "/") for root in protected):
+        try:
+            require_admin(request)
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    return await call_next(request)
+
+
+@app.delete("/api/customer/chats")
+def erase_history(request: Request):
+    from sqlalchemy import select, delete
+    from backend.db.models import ChatSessionModel, ChatMessageModel
+    cid = customer(request)
+    if SessionLocal is None:
+        raise HTTPException(503, "Chat storage unavailable")
+    with SessionLocal() as db:
+        ids = select(ChatSessionModel.session_id).where(ChatSessionModel.customer_id == cid)
+        db.execute(delete(ChatMessageModel).where(ChatMessageModel.session_id.in_(ids)))
+        db.execute(delete(ChatSessionModel).where(ChatSessionModel.customer_id == cid))
+        db.commit()
+    return {"deleted": True}
 
 
 @app.get("/api/health")
@@ -599,7 +627,7 @@ async def chat_endpoint(req: ChatRequest, request: Request) -> ChatResponse:
     _check_rate_limit(client_ip)
     if not is_tidb_configured() or SessionLocal is None:
         raise HTTPException(status_code=503, detail="TiDB is not configured")
-    cid = (request.headers.get("X-Customer-Id") or req.customer_id or "").strip() or None
+    cid = customer(request)
     db = SessionLocal()
     try:
         res = run_agent_workflow(db, req)
@@ -618,7 +646,7 @@ async def chat_stream_endpoint(req: ChatRequest, request: Request) -> StreamingR
     _check_rate_limit(client_ip)
     if not is_tidb_configured() or SessionLocal is None:
         raise HTTPException(status_code=503, detail="TiDB is not configured")
-    cid = (request.headers.get("X-Customer-Id") or req.customer_id or "").strip() or None
+    cid = customer(request)
 
     def _event_gen():
         db = SessionLocal()
@@ -648,7 +676,7 @@ class BulkDeleteRequest(BaseModel):
 
 @app.get("/api/customer/chats")
 async def customer_chats_list(request: Request) -> dict[str, Any]:
-    cid = (request.headers.get("X-Customer-Id") or "").strip()
+    cid = customer(request)
     if not cid or not is_tidb_configured() or SessionLocal is None:
         return {"sessions": []}
     db = SessionLocal()
@@ -660,7 +688,7 @@ async def customer_chats_list(request: Request) -> dict[str, Any]:
 
 @app.get("/api/customer/chats/{session_id}")
 async def customer_chat_detail(session_id: str, request: Request) -> dict[str, Any]:
-    cid = (request.headers.get("X-Customer-Id") or "").strip()
+    cid = customer(request)
     if not cid:
         raise HTTPException(status_code=401, detail="X-Customer-Id header required")
     if not is_tidb_configured() or SessionLocal is None:
@@ -677,7 +705,7 @@ async def customer_chat_detail(session_id: str, request: Request) -> dict[str, A
 
 @app.post("/api/customer/chats/{session_id}/feedback")
 async def customer_chat_feedback(session_id: str, req: FeedbackRequest, request: Request) -> dict[str, Any]:
-    cid = (request.headers.get("X-Customer-Id") or "").strip() or None
+    cid = customer(request)
     if not is_tidb_configured() or SessionLocal is None:
         raise HTTPException(status_code=503, detail="TiDB is not configured")
     db = SessionLocal()
@@ -839,6 +867,30 @@ async def sync_config(req: SyncConfigRequest, request: Request) -> dict[str, Any
     return configure_scheduler(enabled=req.enabled, interval_minutes=req.interval_minutes)
 
 
+class EmailOptIn(BaseModel):
+    email: str = Field(max_length=254, pattern=r"^[^\s@<>;,]+@[^\s@<>;,]+\.[^\s@<>;,]+$")
+    consent: bool
+
+
+@app.post("/api/customer/updates/{question_id}")
+def subscribe(question_id: int, body: EmailOptIn, request: Request):
+    from backend.db.models import ChatMessageModel, ChatSessionModel
+    from backend.ai.notifications import enabled
+    from sqlalchemy import select
+    owner = customer(request)
+    if not body.consent or not enabled() or SessionLocal is None:
+        raise HTTPException(409, "Email updates unavailable")
+    with SessionLocal() as db:
+        row = db.scalar(select(ChatMessageModel).join(ChatSessionModel).where(
+            ChatMessageModel.id == question_id, ChatSessionModel.customer_id == owner,
+            ChatMessageModel.response_type == "gap_open").with_for_update())
+        if not row:
+            raise HTTPException(404, "Open question not found")
+        row.sources = [{**row.sources[0], "email": body.email}]
+        db.commit()
+    return {"subscribed": True}
+
+
 @app.get("/api/admin/knowledge-gaps")
 def admin_knowledge_gaps(request: Request):
     _require_admin_token(request)
@@ -850,7 +902,7 @@ def admin_knowledge_gaps(request: Request):
 
 
 @app.patch("/api/admin/knowledge-gaps/{gap_id}/{action}")
-def review_knowledge_gap(request: Request, gap_id: str, action: str):
+def review_knowledge_gap(request: Request, gap_id: str, action: str, resolution: str = Body(default="", max_length=2000)):
     _require_admin_token(request)
     if action not in {"resolved", "dismissed"}:
         raise HTTPException(422, "Unknown action")
@@ -858,7 +910,7 @@ def review_knowledge_gap(request: Request, gap_id: str, action: str):
     if SessionLocal is None:
         raise HTTPException(503, "TiDB unavailable")
     with SessionLocal() as db:
-        return knowledge_gaps(db, gap_id, action)
+        return knowledge_gaps(db, gap_id, action, resolution)
 
 
 _DIST_DIR = Path("dist").resolve()

@@ -85,7 +85,7 @@ function normalizeCategory(raw: string, title = ''): ProductCategory {
 export function mapBackendProduct(raw: Record<string, any>): Product {
   const cat = normalizeCategory(String(raw.category || 'Headphones'), String(raw.name || ''))
   const localImg = raw.local_image_path ? `${API_BASE}/api/media/${String(raw.local_image_path)}` : null
-  const primaryImg = raw.image_url || localImg || '/images/products/rockerz-450.jpg'
+  const primaryImg = raw.image_url || localImg || '/product-placeholder.svg'
   const localGallery: string[] = Array.isArray(raw.local_gallery_images)
     ? raw.local_gallery_images.map((p: string) => `${API_BASE}/api/media/${p}`)
     : []
@@ -461,26 +461,6 @@ export async function fetchAgentsWorkflow(): Promise<Record<string, any> | null>
   }
 }
 
-export function getCustomerId(): string {
-  try {
-    const existing = localStorage.getItem('boat_customer_id')
-    if (existing) return existing
-    const id = `cust-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-    localStorage.setItem('boat_customer_id', id)
-    return id
-  } catch {
-    return 'cust-session'
-  }
-}
-
-function adminAuthHeaders(): Record<string, string> {
-  try {
-    const tok = localStorage.getItem('boat_admin_token') || ''
-    return tok ? { 'X-Admin-Token': tok } : {}
-  } catch {
-    return {}
-  }
-}
 
 export async function sendChatMessage(payload: {
   message: string
@@ -491,11 +471,10 @@ export async function sendChatMessage(payload: {
   language?: string
 }): Promise<Record<string, any> | null> {
   try {
-    const cid = getCustomerId()
     const res = await fetch(`${API_BASE}/api/chat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Customer-Id': cid },
-      body: JSON.stringify({ ...payload, customer_id: cid }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     })
     if (!res.ok) return null
     return await res.json()
@@ -535,11 +514,10 @@ export async function streamChatMessage(
   }
 ): Promise<boolean> {
   try {
-    const cid = getCustomerId()
     const res = await fetch(`${API_BASE}/api/chat/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Customer-Id': cid },
-      body: JSON.stringify({ ...payload, customer_id: cid }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
       signal: handlers.signal,
     })
     if (!res.ok || !res.body) {
@@ -634,7 +612,7 @@ export async function updateSyncConfig(intervalMinutes: number): Promise<Record<
   try {
     const res = await fetch(`${API_BASE}/api/sync/config`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ interval_minutes: intervalMinutes }),
     })
     if (!res.ok) return null
@@ -647,7 +625,7 @@ export async function updateSyncConfig(intervalMinutes: number): Promise<Record<
 export async function fetchCustomerChats(): Promise<any[]> {
   try {
     const res = await fetch(`${API_BASE}/api/customer/chats`, {
-      headers: { 'X-Customer-Id': getCustomerId() },
+      headers: {},
     })
     if (!res.ok) return []
     const data = await res.json()
@@ -661,7 +639,7 @@ export async function sendChatFeedback(sessionId: string, feedback: 'up' | 'down
   try {
     const res = await fetch(`${API_BASE}/api/customer/chats/${encodeURIComponent(sessionId)}/feedback`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Customer-Id': getCustomerId() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ feedback }),
     })
     return res.ok
@@ -684,7 +662,6 @@ export async function fetchAdminConversations(params: {
     if (v !== undefined && v !== '' && v !== 'all') qs.set(k, String(v))
   }
   const res = await fetch(`${API_BASE}/api/admin/conversations?${qs.toString()}`, {
-    headers: adminAuthHeaders(),
   })
   if (!res.ok) return { total: 0, page: 1, page_size: 20, conversations: [] }
   return await res.json()
@@ -692,7 +669,6 @@ export async function fetchAdminConversations(params: {
 
 export async function fetchAdminConversationDetail(sessionId: string): Promise<any | null> {
   const res = await fetch(`${API_BASE}/api/admin/conversations/${encodeURIComponent(sessionId)}`, {
-    headers: adminAuthHeaders(),
   })
   if (!res.ok) return null
   return await res.json()
@@ -701,7 +677,7 @@ export async function fetchAdminConversationDetail(sessionId: string): Promise<a
 export async function summarizeAdminConversation(sessionId: string, force = false): Promise<any | null> {
   const res = await fetch(
     `${API_BASE}/api/admin/conversations/${encodeURIComponent(sessionId)}/summarize?force=${force}`,
-    { method: 'POST', headers: adminAuthHeaders() }
+    { method: 'POST' }
   )
   if (!res.ok) return null
   return await res.json()
@@ -710,7 +686,6 @@ export async function summarizeAdminConversation(sessionId: string, force = fals
 export async function deleteAdminConversation(sessionId: string): Promise<boolean> {
   const res = await fetch(`${API_BASE}/api/admin/conversations/${encodeURIComponent(sessionId)}`, {
     method: 'DELETE',
-    headers: adminAuthHeaders(),
   })
   return res.ok
 }
@@ -721,7 +696,7 @@ export async function bulkDeleteAdminConversations(body: {
 }): Promise<{ deleted_count: number } | null> {
   const res = await fetch(`${API_BASE}/api/admin/conversations/bulk-delete`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!res.ok) return null
@@ -739,8 +714,7 @@ export async function fetchCustomerDemandAnalytics(params: {
       if (v && v !== 'all') qs.set(k, v)
     }
     const res = await fetch(`${API_BASE}/api/admin/analytics/demand?${qs.toString()}`, {
-      headers: adminAuthHeaders(),
-    })
+      })
     if (!res.ok) return null
     return await res.json()
   } catch {
@@ -748,13 +722,19 @@ export async function fetchCustomerDemandAnalytics(params: {
   }
 }
 
-export async function knowledgeGaps(id?: string, action?: 'resolved' | 'dismissed') {
+export async function knowledgeGaps(id?: string, action?: 'resolved' | 'dismissed', resolution = '') {
   const path = id && action ? `/${id}/${action}` : ''
   const res = await fetch(`${API_BASE}/api/admin/knowledge-gaps${path}`, {
-    method: path ? 'PATCH' : 'GET', headers: adminAuthHeaders(),
+    method: path ? 'PATCH' : 'GET', headers: {'Content-Type':'application/json'}, body: path ? JSON.stringify(resolution) : undefined,
   })
   if (!res.ok) throw new Error('Could not load knowledge gaps')
   return await res.json() as {rate: number | null; evaluated: number; unanswered: number; items: {
-    id: string; missing: string; category: string; frequency: number; timestamp: string; status: string
+    id: string; pending: number; missing: string; category: string; frequency: number; timestamp: string; status: string
   }[]}
+}
+
+export async function fetchProduct(id: string, signal: AbortSignal) {
+  const response = await fetch(`${API_BASE}/api/products/${encodeURIComponent(id)}`, {signal})
+  if (!response.ok) throw new Error('Product unavailable')
+  return mapBackendProduct(await response.json())
 }

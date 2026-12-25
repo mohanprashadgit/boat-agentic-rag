@@ -23,6 +23,34 @@ from backend.scraper.extractors import (
 )
 
 
+@pytest.fixture
+def staff(monkeypatch, tmp_path):
+    import secrets
+    from backend.access import password_hash
+    salt = secrets.token_hex(16)
+    password = secrets.token_urlsafe(24)
+    monkeypatch.setenv("BOAT_CUSTOMER_SECRET",secrets.token_urlsafe(48))
+    monkeypatch.setenv("BOAT_SESSION_DB", str(tmp_path / "session.db"))
+    monkeypatch.setenv("BOAT_ADMIN_USER", "test-operator")
+    monkeypatch.setenv("BOAT_ADMIN_HASH", salt + ":" + password_hash(password, salt))
+    client = TestClient(app)
+    assert client.get("/api/admin/knowledge-gaps").status_code == 401
+    assert client.post("/api/access/login", json={"username":"test-operator","password":password}).is_success
+    return client
+
+
+def test_access_and_consent(staff):
+    assert staff.get("/api/access/session").is_success
+    assert staff.post("/api/access/logout").is_success
+    assert staff.get("/api/access/session").status_code == 401
+    assert staff.get("/api/access/customer").status_code == 401
+    assert staff.post("/api/access/consent").is_success
+    assert staff.get("/api/access/customer").is_success
+    for _ in range(5):
+        assert staff.post("/api/access/login", json={"username":"bad","password":"invalid"}).status_code == 401
+    assert staff.post("/api/access/login", json={"username":"bad","password":"invalid"}).status_code == 429
+
+
 def test_url_normalization_and_allowlist() -> None:
     raw = "https://boat-lifestyle.com/products/rockerz-450/?utm_source=google&oseid=123#top"
     norm = normalize_url(raw)
@@ -111,8 +139,8 @@ def test_pillow_image_integrity_check() -> None:
         im.verify()
 
 
-def test_fastapi_endpoints_and_traversal_guard() -> None:
-    client = TestClient(app)
+def test_fastapi_endpoints_and_traversal_guard(staff) -> None:
+    client = staff
     r_status = client.get("/api/scraping/status")
     assert r_status.status_code == 200
     assert "state" in r_status.json()
@@ -145,8 +173,8 @@ def test_regional_duplicate_and_faq_extraction() -> None:
     assert any(d.document_type == "faq" and "warranty" in (d.question or "").lower() for d in docs)
 
 
-def test_tidb_database_status_and_queries() -> None:
-    client = TestClient(app)
+def test_tidb_database_status_and_queries(staff) -> None:
+    client = staff
     r_db = client.get("/api/database/status")
     assert r_db.status_code == 200
     data = r_db.json()
@@ -188,7 +216,7 @@ def test_tidb_database_status_and_queries() -> None:
     assert any(c["name"] == "product_id" for c in tbl["columns"])
 
 
-def test_rag_chunking_and_stats_endpoint() -> None:
+def test_rag_chunking_and_stats_endpoint(staff) -> None:
     from backend.db.models import KnowledgeModel, ProductModel, VariantModel
     from backend.rag.chunking import (
         build_knowledge_chunks,
@@ -261,7 +289,7 @@ def test_rag_chunking_and_stats_endpoint() -> None:
     assert len(k_chunks) == 1
     assert k_chunks[0].embedding_id == "knowledge:doc-warranty-1:0"
 
-    client = TestClient(app)
+    client = staff
     r_stats = client.get("/api/rag/stats")
     assert r_stats.status_code == 200
     st = r_stats.json()

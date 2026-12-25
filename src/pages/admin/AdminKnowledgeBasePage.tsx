@@ -36,8 +36,8 @@ export function AdminKnowledgeBasePage() {
 
   const [gaps, setGaps] = useState<Awaited<ReturnType<typeof knowledgeGaps>>>()
   const [gapError, setGapError] = useState(false)
-  const refreshGaps = (id?: string, action?: 'resolved' | 'dismissed') =>
-    knowledgeGaps(id, action).then(data => { setGaps(data); setGapError(false) }).catch(() => setGapError(true))
+  const refreshGaps = (id?: string, action?: 'resolved' | 'dismissed', resolution='') =>
+    knowledgeGaps(id, action, resolution).then(data => { setGaps(data); setGapError(false) }).catch(() => setGapError(true))
   useEffect(() => { void refreshGaps() }, [])
   const filtered = useMemo(() => {
     return allDocs.filter((doc) => {
@@ -86,7 +86,7 @@ export function AdminKnowledgeBasePage() {
         {gaps && <><p className="my-3">{gaps.rate === null ? 'No evaluated queries yet' : `${gaps.rate}% unanswered · ${gaps.unanswered} of ${gaps.evaluated} evaluated queries`}</p>
           {gaps.items.map(g => <article className="border-t py-3" key={g.id}><strong>{g.missing}</strong>
             <p>{g.category} · {g.frequency} occurrences · {new Date(g.timestamp).toLocaleString()} · {g.status}</p>
-            {g.status === 'open' && <div className="flex gap-4"><button onClick={() => refreshGaps(g.id,'resolved')}>Resolve</button><button onClick={() => refreshGaps(g.id,'dismissed')}>Dismiss</button></div>}
+            {g.status === 'open' && <div className="flex gap-4"><button onClick={() => refreshGaps(g.id,'resolved',g.pending ? window.prompt('Verified resolution to email subscribers') || '' : '')}>Resolve</button><button onClick={() => refreshGaps(g.id,'dismissed')}>Dismiss</button></div>}
           </article>)}</>}
       </details>
       <div>

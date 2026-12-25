@@ -64,14 +64,14 @@ export function ProductDetailChatCard({
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
         {/* Image Gallery */}
         <div className="md:col-span-5 space-y-2">
-          <div className="rounded-2xl bg-[var(--bg-muted)]/60 p-3 flex items-center justify-center h-48">
+          <Link to={detailUrl} className="rounded-2xl bg-[var(--bg-muted)]/60 p-3 flex items-center justify-center h-48">
             <Photo
               src={activeImg}
               fallback={item.local_image_path ? '/api/media/' + item.local_image_path : undefined}
               alt={item.name}
               className="h-40 w-full object-contain"
             />
-          </div>
+          </Link>
           {gallery.length > 1 && (
             <div className="flex flex-wrap gap-1.5">
               {gallery.slice(0, 5).map((img) => (

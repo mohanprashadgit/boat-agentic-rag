@@ -217,7 +217,7 @@ def search_knowledge_deterministic(
             conds.append(KnowledgeModel.content.ilike(like))
         stmt = stmt.where(or_(*conds))
 
-    rows = db.scalars(stmt.limit(40)).all()
+    rows = db.scalars(stmt).all()
     scored: list[tuple[int, KnowledgeModel]] = []
     for k in rows:
         blob = f"{k.title} {k.question or ''} {k.content}".lower()

@@ -276,6 +276,7 @@ def _support_specialist_node(state: AgentState) -> AgentState:
     ids = state.get("selected") or ctx.get("product_ids") or []
     if not category:
         category = ctx.get("category")
+    terms = []
     stmt = select(ProductModel)
     if ids and not shopping.category(query.lower()):
         ordinal = re.search(r"\b(first|second|third)\b", query.lower())
@@ -290,7 +291,9 @@ def _support_specialist_node(state: AgentState) -> AgentState:
                  and t not in {"for", "the", "what", "how", "warranty", "does", "have", "this", "with"}]
         from sqlalchemy import or_
         stmt = stmt.where(or_(*(ProductModel.name.icontains(t, autoescape=True) for t in terms))) if terms else stmt.limit(0)
-    records = db.scalars(stmt.limit(6)).all() if category or ids or terms else []
+    records = db.scalars(stmt).all() if category or ids or terms else []
+    query_terms = set(re.findall(r"\w+",query.casefold()))
+    records.sort(key=lambda p: len(query_terms.intersection(re.findall(r"\w+",p.name.casefold()))), reverse=True)
     names = [p.name for p in records if p.name.lower() in query.lower()]
     if names:
         records = [p for p in records if p.name in names]
@@ -301,6 +304,10 @@ def _support_specialist_node(state: AgentState) -> AgentState:
     evidence = [{"document_type": "product warranty", "title": p.name,
                  "content": f"{p.name}: {p.warranty}", "source_url": p.product_url,
                  "source_table": "products"} for p in records if p.warranty and intent == "warranty_inquiry"]
+    if intent == "troubleshooting":
+        evidence.extend({"document_type": "product specifications", "title": p.name,
+                         "content": str(p.specifications)[:700], "source_url": p.product_url,
+                         "source_table": "products"} for p in records if p.specifications)
     res["documents"] = (evidence[:3] + res["documents"])[:8]
     if category:
         ctx["category"] = category
@@ -564,6 +571,11 @@ def _response_generator_node(state: AgentState) -> AgentState:
             "Tamil": "இந்த விவரத்தை உறுதிப்படுத்த முடியவில்லை.",
             "Tanglish": "Indha detail-ai verify panna mudiyala."
         }.get(lang, "I couldn’t verify that detail from the available boAt records.")
+        from backend.ai.notifications import enabled
+        if lang == "English":
+            answer = "I'm sorry, I couldn't verify that information. I can flag your question for our support team."
+            if enabled():
+                answer += " Would you like an email update when more information becomes available?"
         answer += "\n\n[boAt Support](https://support.boat-lifestyle.com/)"
     if verified:
         if cat == "Smart Watches":

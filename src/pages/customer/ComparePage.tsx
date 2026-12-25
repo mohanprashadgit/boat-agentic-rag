@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import {Photo,shortName} from '@/components/products/Photo'
 import { Sparkles, Star, X } from 'lucide-react'
 import { type Product } from '@/data/products'
@@ -99,9 +100,9 @@ export function ComparePage() {
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
-                      <div className="h-44 rounded-xl bg-white flex items-center justify-center mb-2">
+                      <Link to={'/product/'+encodeURIComponent(p.product_id)} className="h-44 rounded-xl bg-white flex items-center justify-center mb-2">
                         <Photo src={p.image_url} alt={shortName(p.name)} className="h-40 w-44 object-contain" />
-                      </div>
+                      </Link>
                       <p className="title-4">{shortName(p.name)}</p>
                       <p className="caption-2 text-[#FF0033] font-mono-data mt-0.5">
                         {formatINR(p.price)}

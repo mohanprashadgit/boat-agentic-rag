@@ -1,3 +1,4 @@
+import { ChatPrivacy } from '@/components/ChatPrivacy'
 import { chatHistory, rememberChats } from '@/data/chatHistory'
 import { useCatalogData } from '@/hooks/useCatalogData'
 import { Discovery } from '@/components/products/Discovery'
@@ -56,6 +57,10 @@ const blankSession: ChatSession = {
   messages: [INITIAL_WELCOME_MESSAGE],
 }
 export function ChatbotPage() {
+  const [consent,setConsent]=useState(false)
+  const [privacy,setPrivacy]=useState(false)
+  const pending=useRef<null | (()=>void)>(null)
+  useEffect(()=>{fetch('/api/access/customer').then(r=>setConsent(r.ok)).catch(()=>{})},[])
   const [searchParams] = useSearchParams()
 
   const { products, isLoading } = useCatalogData()
@@ -129,7 +134,8 @@ export function ChatbotPage() {
     setLiveStep(null)
   }
 
-  const sendMessage = async (text: string, ids: string[] = [], retryAt?: number) => {
+  const sendMessage = async (text: string, ids: string[] = [], retryAt?: number, accepted=false) => {
+    if(!consent && !accepted){pending.current=()=>void sendMessage(text,ids,retryAt,true);setPrivacy(true);return}
     const prior = retryAt == null ? activeSession.messages : activeSession.messages.slice(0, retryAt)
     const context = [...prior].reverse().find((m) => m.context)?.context
     const trimmed = text.trim()
@@ -159,7 +165,7 @@ export function ChatbotPage() {
       }))
 
     const effectiveSessionId =
-      activeSessionId === 'start' ? `session-${Date.now()}` : activeSessionId
+      activeSessionId === 'start' ? `session-${crypto.randomUUID()}` : activeSessionId
     if (activeSessionId === 'start') {
       setSessions((prev) =>
         prev.map((s) => (s.id === 'start' ? { ...s, id: effectiveSessionId } : s))
@@ -195,6 +201,7 @@ export function ChatbotPage() {
         : apiRes.answer,
       isError: Boolean(apiRes.error),
       responseType: apiRes.response_type,
+      emailQuestion: apiRes.diagnostics?.email_question,
       context: apiRes.context,
       choices: apiRes.products,
       analysis: apiRes.comparison?.rows ? apiRes.comparison : undefined,
@@ -316,7 +323,7 @@ export function ChatbotPage() {
     stopGeneration()
     setInput('')
     setNotice(null)
-    const newId = `session-${Date.now()}`
+    const newId = `session-${crypto.randomUUID()}`
     setSessions((prev) => [
       {
         id: newId,
@@ -391,7 +398,13 @@ export function ChatbotPage() {
   }
 
   return (
-    <div className="assistant flex h-[calc(100dvh-176px)] min-h-[485px] rounded-3xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm">
+    <div className="assistant relative flex h-[calc(100dvh-176px)] min-h-[485px] rounded-3xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm">
+      {privacy && <ChatPrivacy accepted={()=>{setConsent(true);setPrivacy(false);pending.current?.();pending.current=null}} declined={()=>{pending.current=null;setPrivacy(false)}}/>}
+      {consent && <button className="absolute right-4 bottom-1 z-10 text-xs underline" onClick={async()=>{
+        if(!window.confirm('Delete all saved conversations for this browser?'))return
+        const r=await fetch('/api/customer/chats',{method:'DELETE'})
+        if(r.ok){setSessions([blankSession]);setActiveSessionId('start');rememberChats([])}else setNotice('Deletion failed. Please try again.')
+      }}>Delete chat history</button>}
       {/* Collapsible Conversation History Sidebar */}
       {historyOpen && (
         <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 p-3">
@@ -556,6 +569,12 @@ export function ChatbotPage() {
                       toggle={toggle}
                     />
                   )}
+                  {msg.emailQuestion && <form onSubmit={async e=>{
+                    e.preventDefault()
+                    const email=new FormData(e.currentTarget).get('email')
+                    const r=await fetch('/api/customer/updates/'+msg.emailQuestion,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,consent:true})})
+                    setNotice(r.ok?'Email update requested.':'Could not save your request.')
+                  }}><label>Email for this question only <input name="email" type="email" required/></label><button>Request email update</button></form>}
                   {/* Expandable Sources Used Section */}
                   {msg.sources && msg.sources.length > 0 && (
                     <div className="pt-2 border-t border-[var(--border-subtle)]">

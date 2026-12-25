@@ -54,6 +54,8 @@ def record_chat_turn(
     now = _now_iso()
 
     sess = db.get(ChatSessionModel, sid)
+    if sess is not None and sess.customer_id != cid:
+        raise ValueError("Conversation owner mismatch")
     new_pids = [p.product_id for p in res.products]
     new_comp = new_pids if res.comparison else []
 
@@ -89,8 +91,7 @@ def record_chat_turn(
         sess.updated_at = now
 
     db.flush()
-    db.add(
-        ChatMessageModel(
+    question = ChatMessageModel(
             session_id=sid,
             role="user",
             content=req.message.strip()[:4000],
@@ -100,8 +101,11 @@ def record_chat_turn(
             sources=[{"category": res.context.category or res.intent, "missing": req.message.strip()[:4000]}] if res.diagnostics.get("knowledge_gap") else [],
             created_at=now,
         )
-    )
+    db.add(question)
     db.flush()
+    from backend.ai.notifications import enabled
+    if res.diagnostics.get("knowledge_gap") and enabled():
+        res.diagnostics["email_question"] = question.id
     db.add(
         ChatMessageModel(
             session_id=sid,
@@ -455,7 +459,7 @@ def get_customer_demand_analytics(
         "unresolved_queries": unresolved_sessions[:12],
     }
 
-def knowledge_gaps(db, gap_id=None, action=None):
+def knowledge_gaps(db, gap_id=None, action=None, resolution=""):
     from sqlalchemy import func
     stmt = select(ChatMessageModel).where(ChatMessageModel.role == "user",
         ChatMessageModel.response_type.in_(["gap_open", "gap_resolved", "gap_dismissed"])).order_by(ChatMessageModel.id)
@@ -467,9 +471,17 @@ def knowledge_gaps(db, gap_id=None, action=None):
         normalized = " ".join(re.findall(r"[^\W_]+", row.content.casefold()))
         key = hashlib.sha256(f"{category}|{normalized}".encode()).hexdigest()
         if key == gap_id and action:
+            if action == "resolved" and meta.get("email"):
+                from backend.ai.notifications import notify
+                if not resolution.strip():
+                    from fastapi import HTTPException
+                    raise HTTPException(422, "Enter a verified resolution for subscribed customers")
+                notify(meta["email"], row.content, resolution.strip())
+                row.sources = [{k:v for k,v in meta.items() if k != "email"}]
             row.response_type = "gap_" + action
         group = groups.setdefault(key, {"id": key, "frequency": 0, "category": category,
-            "missing": meta.get("missing") or row.content})
+            "pending": 0, "missing": meta.get("missing") or row.content})
+        group["pending"] += int(bool(meta.get("email")) and row.response_type == "gap_open")
         group.update(frequency=group["frequency"] + 1, timestamp=row.created_at, status=row.response_type[4:])
     if action:
         db.commit()

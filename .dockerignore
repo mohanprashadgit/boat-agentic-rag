@@ -19,3 +19,6 @@ scraped_data/videos
 scraped_data/models_3d
 scraped_data/documents
 scraped_data/logs
+
+*.sqlite
+*.sqlite-*

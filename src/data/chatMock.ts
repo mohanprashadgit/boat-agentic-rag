@@ -15,6 +15,7 @@ export interface ChatComparisonData {
 }
 
 export interface ChatMessage {
+  emailQuestion?: number
   context?: Record<string,unknown>
   responseType?: string
   choices?: import('@/components/products/ChatResults').Choice[]

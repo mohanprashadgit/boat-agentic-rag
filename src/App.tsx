@@ -1,3 +1,4 @@
+import { StaffAccess } from '@/components/StaffAccess'
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -100,6 +101,8 @@ function AnimatedRoutes() {
             <Route path="/history" element={<ChatHistoryPage />} />
 
             {/* Administration & RAG Studio */}
+            <Route path="/staff-login" element={<StaffAccess/>}/>
+            <Route element={<StaffAccess/>}>
             <Route path="/admin" element={<AdminOverviewPage />} />
             <Route path="/admin/catalog" element={<AdminCatalogPage />} />
             <Route path="/admin/scraping" element={<AdminScrapingPage />} />
@@ -114,6 +117,7 @@ function AnimatedRoutes() {
             <Route path="/admin/integrations" element={<AdminIntegrationsPage />} />
             <Route path="/admin/settings" element={<AdminSettingsPage />} />
 
+            </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>

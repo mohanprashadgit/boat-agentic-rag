@@ -1,3 +1,5 @@
+import { fetchProduct } from '@/services/api'
+import type { Product } from '@/data/products'
 import {Photo,shortName} from '@/components/products/Photo'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -23,13 +25,29 @@ import { useApp } from '@/context/AppContext'
 
 export function ProductDetailsPage() {
   const { id } = useParams()
+  const { products, isLoading } = useCatalogData()
+  const [remote, setRemote] = useState<Product | null>(null)
+  const [failed, setFailed] = useState(false)
+  const cached = products.find(p => p.product_id === id)
+  useEffect(() => {
+    if (cached || !id) return
+    const controller = new AbortController()
+    setFailed(false)
+    fetchProduct(id, controller.signal).then(setRemote).catch(() => {
+      if (!controller.signal.aborted) setFailed(true)
+    })
+    return () => controller.abort()
+  }, [cached, id])
+  const product = cached || (remote?.product_id === id ? remote : null)
+  if (!product) return <section className="p-8 text-center" role="status">{failed && !isLoading ? <>Product unavailable. <a href="/explore">Browse the catalog</a></> : 'Loading product…'}</section>
+  return <ProductView key={product.product_id} product={product} allProducts={products} />
+}
+
+function ProductView({product, allProducts}: {product: Product; allProducts: Product[]}) {
   const [params]=useSearchParams()
   const requestedVariant=params.get('variant')
   const navigate = useNavigate()
   const { compareIds, toggleCompare, wishlistIds, toggleWishlist } = useApp()
-  const { products: allProducts,isLoading } = useCatalogData()
-  const product = allProducts.find((p) => p.product_id === id) ?? allProducts[0]
-
   const variants = product.variants ?? []
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0)
   const [selectedImage, setSelectedImage] = useState(0)
@@ -126,7 +144,6 @@ export function ProductDetailsPage() {
     [allProducts, product.category, product.product_id]
   )
 
-  if(!allProducts.some(p=>p.product_id===id))return <p className="p-8 text-center">{isLoading?'Loading product…':'Product unavailable.'}</p>
   return (
     <div className="space-y-6">
       <button

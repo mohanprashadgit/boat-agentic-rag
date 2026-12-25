@@ -38,5 +38,23 @@
       "evidence": "review/intelligence/index.html",
       "limits": "No live vector run. Hybrid reranking exercised with injected candidate IDs."
     }
+  },
+  "storefront_access_verification": {
+    "product_navigation": "Exact product ID lookup with loading, fallback and missing-product states; comparison and chat images link to details.",
+    "staff_access": "Backend hashed credentials, rate limiting, expiring staff cookies, logout and production bootstrap-password rejection.",
+    "chat_privacy": "Explicit first-chat consent, browser-owned history deletion and optional email opt-in for an open question when SMTP is configured.",
+    "knowledge_gaps": "Live Gemini + hybrid warranty retrieval; duplicate frequency two, dismissal, resolution and scoped deletion verified.",
+    "verification": {
+      "pytest_passed": 75,
+      "production_build": "passed",
+      "desktop_mobile_category_count": 16,
+      "existing_vectors": 10084,
+      "graphify_nodes": 1029,
+      "secret_scan": "No matching configured secrets or scanned provider-key patterns in tracked and proposed files."
+    },
+    "deployment_prerequisites": [
+      "Configure staff user and rotated password hash and stable customer signing secret on Render.",
+      "Configure SMTP to enable customer notifications; external delivery was not tested."
+    ]
   }
 }
