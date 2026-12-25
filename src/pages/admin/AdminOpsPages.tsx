@@ -46,6 +46,8 @@ export function AdminConversationsPage() {
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<{ total: number; conversations: any[] }>({ total: 0, conversations: [] })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [detail, setDetail] = useState<any | null>(null)
   const [summarizing, setSummarizing] = useState(false)
@@ -53,14 +55,22 @@ export function AdminConversationsPage() {
   const pageSize = 15
 
   const load = useCallback(async () => {
-    const res = await fetchAdminConversations({
-      q: query || undefined,
-      status: statusFilter,
-      category: categoryFilter,
-      page,
-      page_size: pageSize,
-    })
-    setData(res)
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetchAdminConversations({
+        q: query || undefined,
+        status: statusFilter,
+        category: categoryFilter,
+        page,
+        page_size: pageSize,
+      })
+      setData(res)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load conversations from backend.')
+    } finally {
+      setLoading(false)
+    }
   }, [categoryFilter, page, query, statusFilter])
 
   useEffect(() => {
@@ -178,8 +188,24 @@ export function AdminConversationsPage() {
       </div>
 
       {/* Conversation List */}
+      {error && (
+        <div role="alert" className="glass-panel rounded-2xl p-4 border border-red-500/40 bg-red-500/10 flex items-center justify-between gap-3 text-xs">
+          <span className="text-red-500 font-medium">{error}</span>
+          <button
+            type="button"
+            onClick={load}
+            className="cursor-pointer px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <div className="space-y-2.5">
-        {data.conversations.length === 0 ? (
+        {loading && data.conversations.length === 0 ? (
+          <div className="glass-panel rounded-2xl p-8 text-center text-xs text-[var(--text-muted)]">
+            Loading persisted TiDB conversations…
+          </div>
+        ) : !error && data.conversations.length === 0 ? (
           <div className="glass-panel rounded-2xl p-8 text-center text-xs text-[var(--text-muted)]">
             No persisted conversations match these filters yet.
           </div>

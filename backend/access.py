@@ -114,7 +114,7 @@ def consent(request: Request, response: Response):
         token = secrets.token_urlsafe(32)
         signature = hmac.digest(key.encode(), token.encode(), "sha256").hex()
         response.set_cookie(CUSTOMER, f"{token}.{signature}", max_age=365*86400,
-                            httponly=True, secure=production(), samesite="strict")
+                            httponly=True, secure=production(), samesite=_cookie_samesite())
     return {"accepted": True}
 
 

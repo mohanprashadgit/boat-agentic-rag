@@ -29,27 +29,79 @@ import { cn } from '@/lib/utils'
 
 const COLORS = ['#FF1744', '#38BDF8', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899', '#14B8A6']
 
+type DatePreset = 'today' | 'yesterday' | '7d' | '30d' | 'all' | 'custom'
+
+function istDateString(daysOffset = 0): string {
+  const now = new Date(Date.now() + daysOffset * 86_400_000)
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
 export function AdminCustomerIntelligencePage() {
   const navigate = useNavigate()
   const [data, setData] = useState<Record<string, any> | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [category, setCategory] = useState('all')
+  const [preset, setPreset] = useState<DatePreset>('all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    const res = await fetchCustomerDemandAnalytics({
-      category,
-      date_from: dateFrom || undefined,
-      date_to: dateTo || undefined,
-    })
-    setData(res)
-    setLoading(false)
+  const applyPreset = (next: DatePreset) => {
+    setPreset(next)
+    if (next === 'today') {
+      const today = istDateString(0)
+      setDateFrom(today)
+      setDateTo(today)
+    } else if (next === 'yesterday') {
+      const yest = istDateString(-1)
+      setDateFrom(yest)
+      setDateTo(yest)
+    } else if (next === '7d') {
+      setDateFrom(istDateString(-6))
+      setDateTo(istDateString(0))
+    } else if (next === '30d') {
+      setDateFrom(istDateString(-29))
+      setDateTo(istDateString(0))
+    } else if (next === 'all') {
+      setDateFrom('')
+      setDateTo('')
+    }
+  }
+
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    setError(null)
+    try {
+      const res = await fetchCustomerDemandAnalytics({
+        category,
+        date_from: dateFrom || undefined,
+        date_to: dateTo || undefined,
+      })
+      setData(res)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load Customer Intelligence.')
+    } finally {
+      if (!silent) setLoading(false)
+    }
   }, [category, dateFrom, dateTo])
 
   useEffect(() => {
-    load()
+    void load()
+  }, [load])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => void load(true), 20000)
+    const onFocus = () => void load(true)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+    }
   }, [load])
 
   const up = data?.feedback?.up ?? 0
@@ -69,6 +121,32 @@ export function AdminCustomerIntelligencePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-1">
+            {(
+              [
+                ['today', 'Today'],
+                ['yesterday', 'Yesterday'],
+                ['7d', 'Last 7 Days'],
+                ['30d', 'Last 30 Days'],
+                ['all', 'All Time'],
+                ['custom', 'Custom Date'],
+              ] as [DatePreset, string][]
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => applyPreset(key)}
+                className={cn(
+                  'cursor-pointer px-2.5 py-1 rounded-lg text-xs font-medium transition-colors',
+                  preset === key
+                    ? 'bg-[#FF1744] text-white'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]'
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -82,23 +160,27 @@ export function AdminCustomerIntelligencePage() {
               </option>
             ))}
           </select>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            aria-label="From date"
-            className="px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
-          />
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            aria-label="To date"
-            className="px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
-          />
+          {preset === 'custom' && (
+            <>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                aria-label="From date"
+                className="px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
+              />
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                aria-label="To date"
+                className="px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs"
+              />
+            </>
+          )}
           <button
             type="button"
-            onClick={load}
+            onClick={() => void load()}
             disabled={loading}
             className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FF1744] text-white text-xs font-semibold"
           >
@@ -106,6 +188,19 @@ export function AdminCustomerIntelligencePage() {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div role="alert" className="glass-panel rounded-2xl p-4 border border-red-500/40 bg-red-500/10 flex items-center justify-between gap-3 text-xs">
+          <span className="text-red-500 font-medium">{error}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="cursor-pointer px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
@@ -258,6 +353,25 @@ export function AdminCustomerIntelligencePage() {
             <p className="text-xs text-[var(--text-muted)]">No comparisons recorded yet.</p>
           )}
         </div>
+      </div>
+
+      {/* Purchase Intent Breakdown */}
+      <div className="glass-panel rounded-2xl p-4 space-y-2">
+        <h3 className="title-4 flex items-center gap-1.5">
+          <Flame className="w-4 h-4 text-amber-500" /> Purchase Intent Breakdown
+        </h3>
+        {(data?.purchase_intent ?? []).length ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {data!.purchase_intent.map((pi: any) => (
+              <div key={pi.intent} className="rounded-xl bg-[var(--bg-muted)]/60 p-3 flex items-center justify-between text-xs">
+                <span className="capitalize font-medium">{String(pi.intent).replace('_', ' ')}</span>
+                <span className="font-mono-data font-bold">{pi.count}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-[var(--text-muted)]">No purchase intent signals recorded yet.</p>
+        )}
       </div>
 
       {/* Unresolved / Zero-Result Queries */}

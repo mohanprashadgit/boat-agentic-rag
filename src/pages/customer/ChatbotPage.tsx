@@ -46,7 +46,7 @@ import {
 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { SoundWaveVisualizer } from '@/components/ui/MotionPrimitives'
-import { fetchAiStatus, fetchCustomerChats, sendChatFeedback, sendChatMessage, streamChatMessage } from '@/services/api'
+import { API_BASE, fetchAiStatus, fetchCustomerChats, sendChatFeedback, sendChatMessage, streamChatMessage } from '@/services/api'
 import { type ChatMessage, type ChatSession, INITIAL_WELCOME_MESSAGE } from '@/data/chatMock'
 import { cn } from '@/lib/utils'
 
@@ -60,7 +60,7 @@ export function ChatbotPage() {
   const [consent,setConsent]=useState(false)
   const [privacy,setPrivacy]=useState(false)
   const pending=useRef<null | (()=>void)>(null)
-  useEffect(()=>{fetch('/api/access/customer').then(r=>setConsent(r.ok)).catch(()=>{})},[])
+  useEffect(()=>{fetch(`${API_BASE}/api/access/customer`,{credentials:'include'}).then(r=>setConsent(r.ok)).catch(()=>{})},[])
   const [searchParams] = useSearchParams()
 
   const { products, isLoading } = useCatalogData()
@@ -402,7 +402,7 @@ export function ChatbotPage() {
       {privacy && <ChatPrivacy accepted={()=>{setConsent(true);setPrivacy(false);pending.current?.();pending.current=null}} declined={()=>{pending.current=null;setPrivacy(false)}}/>}
       {consent && <button className="absolute right-4 bottom-1 z-10 text-xs underline" onClick={async()=>{
         if(!window.confirm('Delete all saved conversations for this browser?'))return
-        const r=await fetch('/api/customer/chats',{method:'DELETE'})
+        const r=await fetch(`${API_BASE}/api/customer/chats`,{method:'DELETE',credentials:'include'})
         if(r.ok){setSessions([blankSession]);setActiveSessionId('start');rememberChats([])}else setNotice('Deletion failed. Please try again.')
       }}>Delete chat history</button>}
       {/* Collapsible Conversation History Sidebar */}
@@ -572,7 +572,7 @@ export function ChatbotPage() {
                   {msg.emailQuestion && <form onSubmit={async e=>{
                     e.preventDefault()
                     const email=new FormData(e.currentTarget).get('email')
-                    const r=await fetch('/api/customer/updates/'+msg.emailQuestion,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,consent:true})})
+                    const r=await fetch(`${API_BASE}/api/customer/updates/`+msg.emailQuestion,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,consent:true})})
                     setNotice(r.ok?'Email update requested.':'Could not save your request.')
                   }}><label>Email for this question only <input name="email" type="email" required/></label><button>Request email update</button></form>}
                   {/* Expandable Sources Used Section */}

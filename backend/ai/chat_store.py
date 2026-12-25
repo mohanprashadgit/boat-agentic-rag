@@ -26,8 +26,24 @@ class ConversationSummary(BaseModel):
     suggested_followup: str = Field(..., max_length=240)
 
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _to_ist_date(iso_str: Optional[str]) -> str:
+    """Convert an ISO-8601 timestamp string to YYYY-MM-DD in Asia/Kolkata (UTC+5:30)."""
+    if not iso_str:
+        return ""
+    try:
+        dt = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(IST).date().isoformat()
+    except Exception:
+        return str(iso_str)[:10]
 
 
 def _derive_status(res: ChatResponse) -> str:
@@ -54,7 +70,7 @@ def record_chat_turn(
     now = _now_iso()
 
     sess = db.get(ChatSessionModel, sid)
-    if sess is not None and sess.customer_id != cid:
+    if sess is not None and sess.customer_id is not None and sess.customer_id != cid:
         raise ValueError("Conversation owner mismatch")
     new_pids = [p.product_id for p in res.products]
     new_comp = new_pids if res.comparison else []
@@ -215,9 +231,10 @@ def list_admin_conversations(
             continue
         if category and category != "all" and req.get("category") != category:
             continue
-        if date_from and s.updated_at[:10] < date_from[:10]:
+        ist_date = _to_ist_date(s.updated_at)
+        if date_from and ist_date < date_from[:10]:
             continue
-        if date_to and s.updated_at[:10] > date_to[:10]:
+        if date_to and ist_date > date_to[:10]:
             continue
         if ql:
             blob = f"{s.title} {s.session_id} {s.customer_id or ''} {req}".lower()
@@ -352,9 +369,10 @@ def get_customer_demand_analytics(
     filtered = []
     for s in sessions:
         req = s.requirements or {}
-        if date_from and s.updated_at[:10] < date_from[:10]:
+        ist_date = _to_ist_date(s.updated_at)
+        if date_from and ist_date < date_from[:10]:
             continue
-        if date_to and s.updated_at[:10] > date_to[:10]:
+        if date_to and ist_date > date_to[:10]:
             continue
         if category and category != "all" and req.get("category") != category:
             continue
@@ -378,11 +396,12 @@ def get_customer_demand_analytics(
     budget_counts: Counter[str] = Counter()
     lang_counts: Counter[str] = Counter()
     feedback_counts: Counter[str] = Counter()
+    intent_counts: Counter[str] = Counter()
     high_intent = 0
     unresolved_sessions = []
 
     for s in filtered:
-        daily_counts[s.updated_at[:10]] += 1
+        daily_counts[_to_ist_date(s.updated_at)] += 1
         lang_counts[s.language or "English"] += 1
         if s.feedback in ("up", "down"):
             feedback_counts[s.feedback] += 1
@@ -409,6 +428,11 @@ def get_customer_demand_analytics(
             comp_counts[pid] += 1
         if s.compared_ids or (req.get("max_price") and s.status == "completed"):
             high_intent += 1
+            intent_counts["high"] += 1
+        elif s.status == "active" and not req.get("category"):
+            intent_counts["support_only"] += 1
+        else:
+            intent_counts["medium"] += 1
         if s.status == "unresolved":
             unresolved_sessions.append(
                 {
@@ -455,6 +479,7 @@ def get_customer_demand_analytics(
         ],
         "budget_ranges": [{"range": k, "count": v} for k, v in budget_counts.most_common()],
         "demanded_features": [{"feature": k, "count": v} for k, v in feat_counts.most_common(10)],
+        "purchase_intent": [{"intent": k, "count": v} for k, v in intent_counts.most_common()],
         "languages": [{"language": k, "count": v} for k, v in lang_counts.most_common()],
         "unresolved_queries": unresolved_sessions[:12],
     }

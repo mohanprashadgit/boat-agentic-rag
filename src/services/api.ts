@@ -473,6 +473,7 @@ export async function sendChatMessage(payload: {
   try {
     const res = await fetch(`${API_BASE}/api/chat`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
@@ -487,6 +488,7 @@ export async function testAgentWorkflow(query: string,history:{role:'user'|'assi
   try {
     const res = await fetch(`${API_BASE}/api/agents/test`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query,history }),
     })
@@ -516,6 +518,7 @@ export async function streamChatMessage(
   try {
     const res = await fetch(`${API_BASE}/api/chat/stream`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: handlers.signal,
@@ -625,6 +628,7 @@ export async function updateSyncConfig(intervalMinutes: number): Promise<Record<
 export async function fetchCustomerChats(): Promise<any[]> {
   try {
     const res = await fetch(`${API_BASE}/api/customer/chats`, {
+      credentials: 'include',
       headers: {},
     })
     if (!res.ok) return []
@@ -639,6 +643,7 @@ export async function sendChatFeedback(sessionId: string, feedback: 'up' | 'down
   try {
     const res = await fetch(`${API_BASE}/api/customer/chats/${encodeURIComponent(sessionId)}/feedback`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ feedback }),
     })
@@ -646,6 +651,16 @@ export async function sendChatFeedback(sessionId: string, feedback: 'up' | 'down
   } catch {
     return false
   }
+}
+
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json()
+    if (body?.detail) return `${fallback} (${res.status}: ${body.detail})`
+  } catch {
+    // ignore non-JSON body
+  }
+  return `${fallback} (HTTP ${res.status})`
 }
 
 export async function fetchAdminConversations(params: {
@@ -662,13 +677,17 @@ export async function fetchAdminConversations(params: {
     if (v !== undefined && v !== '' && v !== 'all') qs.set(k, String(v))
   }
   const res = await fetch(`${API_BASE}/api/admin/conversations?${qs.toString()}`, {
+    credentials: 'include',
+    cache: 'no-store',
   })
-  if (!res.ok) return { total: 0, page: 1, page_size: 20, conversations: [] }
+  if (!res.ok) throw new Error(await readErrorMessage(res, 'Failed to load conversations'))
   return await res.json()
 }
 
 export async function fetchAdminConversationDetail(sessionId: string): Promise<any | null> {
   const res = await fetch(`${API_BASE}/api/admin/conversations/${encodeURIComponent(sessionId)}`, {
+    credentials: 'include',
+    cache: 'no-store',
   })
   if (!res.ok) return null
   return await res.json()
@@ -677,7 +696,7 @@ export async function fetchAdminConversationDetail(sessionId: string): Promise<a
 export async function summarizeAdminConversation(sessionId: string, force = false): Promise<any | null> {
   const res = await fetch(
     `${API_BASE}/api/admin/conversations/${encodeURIComponent(sessionId)}/summarize?force=${force}`,
-    { method: 'POST' }
+    { method: 'POST', credentials: 'include' }
   )
   if (!res.ok) return null
   return await res.json()
@@ -686,6 +705,7 @@ export async function summarizeAdminConversation(sessionId: string, force = fals
 export async function deleteAdminConversation(sessionId: string): Promise<boolean> {
   const res = await fetch(`${API_BASE}/api/admin/conversations/${encodeURIComponent(sessionId)}`, {
     method: 'DELETE',
+    credentials: 'include',
   })
   return res.ok
 }
@@ -696,6 +716,7 @@ export async function bulkDeleteAdminConversations(body: {
 }): Promise<{ deleted_count: number } | null> {
   const res = await fetch(`${API_BASE}/api/admin/conversations/bulk-delete`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
@@ -707,25 +728,26 @@ export async function fetchCustomerDemandAnalytics(params: {
   date_from?: string
   date_to?: string
   category?: string
-} = {}): Promise<Record<string, any> | null> {
-  try {
-    const qs = new URLSearchParams()
-    for (const [k, v] of Object.entries(params)) {
-      if (v && v !== 'all') qs.set(k, v)
-    }
-    const res = await fetch(`${API_BASE}/api/admin/analytics/demand?${qs.toString()}`, {
-      })
-    if (!res.ok) return null
-    return await res.json()
-  } catch {
-    return null
+} = {}): Promise<Record<string, any>> {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v && v !== 'all') qs.set(k, v)
   }
+  const res = await fetch(`${API_BASE}/api/admin/analytics/demand?${qs.toString()}`, {
+    credentials: 'include',
+    cache: 'no-store',
+  })
+  if (!res.ok) throw new Error(await readErrorMessage(res, 'Failed to load Customer Intelligence'))
+  return await res.json()
 }
 
 export async function knowledgeGaps(id?: string, action?: 'resolved' | 'dismissed', resolution = '') {
   const path = id && action ? `/${id}/${action}` : ''
   const res = await fetch(`${API_BASE}/api/admin/knowledge-gaps${path}`, {
-    method: path ? 'PATCH' : 'GET', headers: {'Content-Type':'application/json'}, body: path ? JSON.stringify(resolution) : undefined,
+    method: path ? 'PATCH' : 'GET',
+    credentials: 'include',
+    headers: {'Content-Type':'application/json'},
+    body: path ? JSON.stringify(resolution) : undefined,
   })
   if (!res.ok) throw new Error('Could not load knowledge gaps')
   return await res.json() as {rate: number | null; evaluated: number; unanswered: number; items: {

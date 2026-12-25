@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { API_BASE } from '@/services/api'
 
 export function ChatPrivacy({accepted,declined}:{accepted:()=>void;declined:()=>void}) {
   const [section,show]=useState<'summary'|'privacy'|'terms'>('summary')
   const [error,setError]=useState('')
   async function accept(){
     try {
-      const r=await fetch('/api/access/consent',{method:'POST'})
+      const r=await fetch(`${API_BASE}/api/access/consent`,{method:'POST',credentials:'include'})
       if(!r.ok)throw new Error()
       accepted()
     }catch{setError('Could not save your choice. Please try again.')}

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import time
@@ -510,14 +511,19 @@ async def _warmup_tidb_pool() -> None:
     def _warm() -> None:
         if is_tidb_configured() and SessionLocal is not None:
             try:
+                from backend.db.database import engine
+                from backend.db.models import ChatMessageModel, ChatSessionModel
+                if engine is not None:
+                    ChatSessionModel.__table__.create(bind=engine, checkfirst=True)
+                    ChatMessageModel.__table__.create(bind=engine, checkfirst=True)
                 get_database_status()
                 db = SessionLocal()
                 try:
                     query_categories(db)
                 finally:
                     db.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger("boat.startup").warning("TiDB warmup warning: %s", exc)
 
     threading.Thread(target=_warm, daemon=True).start()
 
@@ -633,7 +639,8 @@ async def chat_endpoint(req: ChatRequest, request: Request) -> ChatResponse:
         res = run_agent_workflow(db, req)
         try:
             record_chat_turn(db, req, res, customer_id=cid)
-        except Exception:
+        except Exception as exc:
+            logging.getLogger("boat.chat").exception("Failed to persist chat turn: %s", exc)
             db.rollback()
         return res
     finally:
