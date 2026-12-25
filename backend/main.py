@@ -58,9 +58,16 @@ from backend.rag.retriever import (
 from backend.scraper.runner import scrape_manager
 from backend.scraper.storage import SCRAPED_ROOT, read_jsonl
 
+def _is_production() -> bool:
+    return bool(os.getenv("RENDER")) or os.getenv("APP_ENV") == "production"
+
+
 app = FastAPI(
-    title="boAt Agentic RAG — Phase 2 Scraping & Data API",
+    title="boAt Agentic RAG API",
     version="0.2.0",
+    docs_url=None if _is_production() else "/docs",
+    redoc_url=None if _is_production() else "/redoc",
+    openapi_url=None if _is_production() else "/openapi.json",
 )
 
 _origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
@@ -81,6 +88,8 @@ async def root_status():
     dist_index = Path("dist/index.html")
     if dist_index.is_file():
         return FileResponse(dist_index)
+    if _is_production():
+        return {"service": "boAt Agentic RAG API", "status": "ok", "health": "/api/health"}
     return {
         "service": "boAt Agentic RAG API",
         "status": "ok",
@@ -128,7 +137,20 @@ async def administrative_access(request: Request, call_next):
             require_admin(request)
         except HTTPException as exc:
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
-    return await call_next(request)
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and (
+        path == "/api/access/consent" or path.startswith("/api/customer/")
+    ):
+        client_ip = request.client.host if request.client else "unknown"
+        try:
+            _check_rate_limit(client_ip)
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return response
 
 
 @app.delete("/api/customer/chats")

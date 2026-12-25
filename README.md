@@ -128,6 +128,7 @@ Set a stable random `BOAT_CUSTOMER_SECRET` in the backend secret store before en
 The signed, HTTP-only consent cookie identifies the browser for saved chats and deletion.
 Cross-origin frontend builds (`VITE_API_BASE_URL` pointing to Render backend) send `credentials: 'include'` and receive `SameSite=None; Secure` session/consent cookies in production (`RENDER=true` or `APP_ENV=production`).
 Admin Conversations and Customer Intelligence filter and bucket timestamps in `Asia/Kolkata` (`IST`, UTC+5:30), support Today / Yesterday / Last 7 Days / Last 30 Days / All Time / Custom Date presets, auto-refresh on focus/interval, and surface API/authentication errors separately from empty datasets.
+Production builds disable source maps (`sourcemap: false`), apply safe `javascript-obfuscator` on app chunks (`vite.config.ts`), disable `/docs`/`/redoc`/`/openapi.json` when `RENDER` or `APP_ENV=production` is set, enforce security response headers, and apply IP rate limiting on chat, consent, and customer mutation endpoints (see `rag_project-threat-model.md`).
 Chats created before this change retain their original ownership. Staff can handle deletion requests
 for those records through the protected conversations page.
 

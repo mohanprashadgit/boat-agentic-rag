@@ -1,14 +1,46 @@
 import path from 'path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig, loadEnv } from 'vite'
+import JavaScriptObfuscator from 'javascript-obfuscator'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+function safeObfuscatorPlugin(): Plugin {
+  return {
+    name: 'safe-js-obfuscator',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      for (const [fileName, chunk] of Object.entries(bundle)) {
+        // Keep large vendor bundles untouched for runtime/animation performance; obfuscate app chunks safely.
+        if (chunk.type === 'chunk' && fileName.endsWith('.js') && chunk.code.length < 300_000) {
+          const result = JavaScriptObfuscator.obfuscate(chunk.code, {
+            compact: true,
+            controlFlowFlattening: false,
+            deadCodeInjection: false,
+            debugProtection: false,
+            selfDefending: false,
+            renameGlobals: false,
+            stringArray: true,
+            stringArrayEncoding: ['base64'],
+            stringArrayThreshold: 0.4,
+            identifierNamesGenerator: 'hexadecimal',
+          })
+          chunk.code = result.getObfuscatedCode()
+        }
+      }
+    },
+  }
+}
+
+export default defineConfig(() => ({
+  plugins: [react(), tailwindcss(), safeObfuscatorPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
+  },
+  build: {
+    sourcemap: false,
   },
   server: {
     proxy: {
@@ -22,4 +54,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
