@@ -19,6 +19,7 @@ FIELDS = ("description", "highlights", "specifications", "features", "warranty")
 
 def audit(directory: Path, apply: bool):
     before, recovered, categories = Counter(), Counter(), Counter()
+    failures = []
     raw = Path("scraped_data/raw/products.jsonl")
     raw_descriptions = {}
     if raw.is_file():
@@ -49,10 +50,19 @@ def audit(directory: Path, apply: bool):
             for field in changes:
                 recovered[field] += not bool(getattr(product, field))
             if apply and changes:
-                repair(db, product, changes)
+                pid = product.product_id
+                try:
+                    repair(db, product, changes)
+                except Exception as error:
+                    db.rollback()
+                    failures.append(pid)
+                    for field in changes:
+                        recovered[field] -= not bool(getattr(product, field))
+                    print(f"Skipped {pid}: {type(error).__name__}", flush=True)
         print("Products:", sum(categories.values()), "categories:", len(categories))
         print("Before:", dict(before), "after:" if apply else "recoverable:", dict(before + recovered))
-        print("Remaining:", {field: sum(categories.values()) - before[field] - recovered[field] for field in FIELDS})
+        print("Failed repairs:", failures)
+    print("Remaining:", {field: sum(categories.values()) - before[field] - recovered[field] for field in FIELDS})
 
 
 def repair(db, product, changes):

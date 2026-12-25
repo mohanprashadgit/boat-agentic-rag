@@ -115,22 +115,28 @@ def extract_specs_from_text(text: str) -> dict[str, Any]:
 
 def extract_product_page_fields(html: str, handle: str) -> dict:
     """Read product-scoped metadata and specification rows from the canonical page."""
-    soup = BeautifulSoup(html, "lxml")
-    canonical = soup.select_one('link[rel="canonical"]')
-    if not canonical or str(canonical.get("href", "")).rstrip("/").split("/")[-1] != handle:
+    from lxml import html as lxml_html
+
+    if not html.strip():
         return {}
-    meta = soup.select_one('meta[property="og:description"], meta[name="description"]')
-    description = str(meta.get("content", "")).strip() if meta else ""
+    tree = lxml_html.fromstring(html)
+    canonical = tree.xpath('//link[@rel="canonical"]/@href')
+    if not canonical or canonical[0].rstrip("/").split("/")[-1] != handle:
+        return {}
+    meta = tree.xpath('//meta[@property="og:description" or @name="description"]/@content')
+    description = next((value.strip() for value in meta if value.strip()), "")
     specs = {}
     highlights = []
     aliases = {"playtime": "battery_life", "playback_time": "battery_life", "beast_mode": "gaming_latency"}
     warranty = None
-    for row in soup.select(".specs-item"):
-        label, value = row.select_one(".spec-type"), row.select_one(".spec")
+    for row in tree.xpath('//*[contains(concat(" ", normalize-space(@class), " "), " specs-item ")]'):
+        label = row.xpath('.//*[contains(concat(" ", normalize-space(@class), " "), " spec-type ")]')
+        value = row.xpath('.//*[contains(concat(" ", normalize-space(@class), " "), " spec ")]')
         if not label or not value:
             continue
-        key = re.sub(r"[^a-z0-9]+", "_", label.get_text(" ", strip=True).lower()).strip("_")
-        text = value.get_text(" ", strip=True)
+        label_text = " ".join(label[0].text_content().split())
+        key = re.sub(r"[^a-z0-9]+", "_", label_text.lower()).strip("_")
+        text = " ".join(value[0].text_content().split())
         if not text or not key or key in {"name", "category"} or key.startswith(("mrp", "for_consumer")):
             continue
         if key == "warranty":
@@ -138,7 +144,7 @@ def extract_product_page_fields(html: str, handle: str) -> dict:
         key = aliases.get(key, key)
         specs[key] = text
         if key in {"battery_life", "driver_size", "gaming_latency", "bluetooth_version", "water_resistance", "anc"}:
-            highlights.append(f"{label.get_text(' ', strip=True)}: {text}")
+            highlights.append(f"{label_text}: {text}")
     return dict(description=description, specifications=specs, highlights=highlights,
                 features=highlights, warranty=warranty)
 
