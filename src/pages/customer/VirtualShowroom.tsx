@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion, useSpring } from 'framer-motion'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Box, Layers3 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -24,7 +24,7 @@ class ModelFallback extends Component<{children:ReactNode;fallback:ReactNode},{f
   render(){return this.state.failed?this.props.fallback:this.props.children}
 }
 
-export default function VirtualShowroom(){
+export default function ExperienceStudio(){
   const {products,isLoading}=useCatalogData()
   const {compareIds,toggleCompare,reducedMotion}=useApp()
   const osReduced=useReducedMotion()
@@ -39,7 +39,7 @@ export default function VirtualShowroom(){
   const [variantId,setVariant]=useState('')
   const [showModel,setModel]=useState(false)
   const categories=[...new Set(products.map(p=>p.category))]
-  const featured=categories.flatMap(c=>products.find(p=>p.category===c) ?? [])
+  const featured=[...new Set(["Headphones","True Wireless Earbuds","Neckbands","Smart Watches","Wireless Speakers","Soundbars",...categories])].flatMap(c=>products.find(p=>p.category===c) ?? []).slice(0,6)
   const items=category?products.filter(p=>p.category===category):featured
   const product=items[index % Math.max(items.length,1)]
   function step(direction:number){
@@ -71,13 +71,52 @@ export default function VirtualShowroom(){
   const stock=availability==null?'Stock unconfirmed':availability?'In Stock':'Out of Stock'
   const price=variant?variant.price:product?.catalogPrice
   const specs=Object.entries(product?.raw_specifications || {}).filter(([,value])=>value && !/^(not available|n\/a)$/i.test(value))
+  const stage=useRef<HTMLDivElement>(null)
+  const wheel=useRef(0)
+  const dragStart=useRef<number | null>(null)
+  const ignoreTap=useRef(false)
+  useEffect(()=>{
+    if(reduce)return
+    let frame=0
+    const paint=()=>{
+      frame=0
+      const el=stage.current
+      if(el)el.style.setProperty('--travel',String(Math.max(0,Math.min(1,-el.getBoundingClientRect().top/Math.max(1,el.offsetHeight-window.innerHeight*.55)))))
+    }
+    const scroll=()=>{if(!frame)frame=requestAnimationFrame(paint)}
+    document.addEventListener('scroll',scroll,true)
+    paint()
+    return ()=>{document.removeEventListener('scroll',scroll,true);cancelAnimationFrame(frame)}
+  },[reduce,product?.product_id])
+  const ringStart=Math.floor(index/6)*6
+  const ring=items.slice(ringStart,ringStart+6)
+  function inspect(i:number){
+    if(ignoreTap.current)return
+    setIndex(ringStart+i);setVariant('');setAngle(0);setModel(false);open(true)
+    requestAnimationFrame(()=>document.querySelector('.showroom-stage')?.scrollIntoView({behavior:reduce?'instant':'smooth',block:'start'}))
+  }
   return <main className="showroom" data-reduced={Boolean(reduce)}>
-    <header className="showroom-header"><div><h1>Virtual Showroom</h1><p>Explore the boAt collection up close.</p></div>
+    <header className="showroom-header"><div><h1>Experience Studio</h1><p>Explore the boAt collection up close.</p></div>
       <label>Category<select value={category} onChange={e=>{setCategory(e.target.value);setIndex(0);setAngle(0);setTab('Showcase');open(false);setVariant('');setModel(false)}}>
         <option value="">Featured categories</option>{categories.map(c=><option key={c}>{c}</option>)}
       </select></label></header>
-    {!product ? <p role="status">{isLoading?'Loading the showroom…':'Products are currently unavailable.'}</p> :
-    <motion.section layout={!reduce} className="showroom-stage" tabIndex={0} aria-label="Product configurator" onKeyDown={e=>{
+    {!product ? <p role="status">{isLoading?'Loading the studio…':'Products are currently unavailable.'}</p> :
+    <><div ref={stage} className="studio-track"><section className="studio-orbit" aria-label="Product ring"
+      onPointerDown={e=>{dragStart.current=e.clientX;ignoreTap.current=false}}
+      onPointerUp={e=>{if(dragStart.current!==null){const delta=e.clientX-dragStart.current;if(Math.abs(delta)>35){ignoreTap.current=true;step(delta<0?1:-1)}}dragStart.current=null}}
+      onPointerCancel={()=>{dragStart.current=null}}
+      onWheel={e=>{if(Math.abs(e.deltaY)+Math.abs(e.deltaX)>8 && Date.now()-wheel.current>420){wheel.current=Date.now();step((e.deltaX||e.deltaY)>0?1:-1)}}}>
+      <div className="studio-waves" aria-hidden="true">{Array.from({length:26},(_,i)=><i key={i} style={{height:8+36*Math.abs(Math.sin(i*.53)),animationDelay:i*-.08+'s'}}/>)}</div>
+      <div className="studio-disc" aria-hidden="true"/>
+      <div className="studio-rack">{ring.map((p,i)=>{
+        const theta=(i-index%6)*2*Math.PI/ring.length
+        const depth=(1+Math.cos(theta))/2
+        return <button key={p.product_id} aria-label={'Open '+p.name} className="studio-item" data-active={p===product} style={{left:(50+37*Math.sin(theta))+'%',top:(28+33*depth)+'%',zIndex:1+Math.round(depth*8),transform:`translate(-50%,-50%) scale(${.45+.64*depth})`}} onKeyDown={()=>{ignoreTap.current=false}} onClick={()=>inspect(i)}>
+          <Photo src={p.image_url} alt={p.name}/></button>
+      })}</div>
+      {product.highlights[0] && <span key={product.product_id} className="studio-callout">{product.highlights[0]}</span>}
+      <div className="studio-caption"><div><small>{product.category}</small><h2>{product.name}</h2></div><div><button aria-label="Rotate left" onClick={()=>step(-1)}><ArrowLeft/></button><button aria-label="Rotate right" onClick={()=>step(1)}><ArrowRight/></button></div></div>
+    </section></div><motion.section layout={!reduce} className="showroom-stage" tabIndex={0} aria-label="Product configurator" onKeyDown={e=>{
       if((e.target as HTMLElement).closest('select,input,canvas'))return
       if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
     }}>
@@ -100,7 +139,7 @@ export default function VirtualShowroom(){
             <span className="showroom-medium">{modelVisible? <Box size={14}/>:<Layers3 size={14}/>} {modelVisible?modelLabel:'Product photo'}</span>
           </motion.div>
           <motion.div layout={!reduce} className="showroom-info">
-            {opened && <button className="showroom-text-btn" onClick={()=>{open(false);setTab('Showcase');setModel(false)}}><ArrowLeft size={16}/> Back to showroom</button>}
+            {opened && <button className="showroom-text-btn" onClick={()=>{open(false);setTab('Showcase');setModel(false)}}><ArrowLeft size={16}/> Back to studio</button>}
             <p className="showroom-category">{product.category}</p>
             <h2>{product.name}</h2>
             <p className="showroom-price">{price!=null && price>0?formatINR(price):'Price unavailable'} <span>{stock}</span></p>
@@ -122,11 +161,11 @@ export default function VirtualShowroom(){
           </motion.div>
         </motion.div>
       </AnimatePresence>
-      <nav className="showroom-controls" aria-label="Showroom products">
+      <nav className="showroom-controls" aria-label="Studio products">
         <button onClick={()=>step(-1)} aria-label="Previous product"><ArrowLeft size={20}/></button>
         <span aria-live="polite">{index % items.length+1} / {items.length}</span>
         <button onClick={()=>step(1)} aria-label="Next product"><ArrowRight size={20}/></button>
       </nav>
-    </motion.section>}
+    </motion.section></>}
   </main>
 }

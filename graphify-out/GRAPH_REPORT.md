@@ -1,17 +1,17 @@
 # Graph Report - rag_project  (2026-12-25)
 
 ## Corpus Check
-- 99 files · ~86,788 words
+- 99 files · ~86,978 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 4 file(s) not represented in the graph (top: (none) 3, .example 1)
 
 ## Summary
-- 1041 nodes · 3090 edges · 53 communities (42 shown, 11 thin omitted)
+- 1042 nodes · 3091 edges · 54 communities (45 shown, 9 thin omitted)
 - Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 140 edges (avg confidence: 0.93)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `799eb980`
+- Built from commit: `14ab8d74`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -51,19 +51,20 @@
 - AppContext.tsx
 - config.py
 - ShowroomModel.tsx
-- chatMock.ts
+- AdminOverviewPage.tsx
 - sales.py
-- tools.py
+- react
 - chat_store.py
 - isolate
 - AdminAgentsPage.tsx
-- AdminKnowledgeBasePage.tsx
+- useCatalogData.ts
 - backend/__init__.py
 - sync/__init__.py
 - AppProvider
 - AdminCustomerIntelligencePage.tsx
 - VectorType
 - live_product_verify_tool
+- ExplorePage.tsx
 
 ## God Nodes (most connected - your core abstractions)
 1. `is_tidb_configured()` - 38 edges
@@ -80,83 +81,83 @@
 ## Surprising Connections (you probably didn't know these)
 - `test_ist_date_filtering_and_purchase_intent_analytics()` --uses--> `Base`  [INFERRED]
   tests/test_persistence_ist.py → backend/db/models.py
-- `test_rate_limit_triggers_429()` --calls--> `_check_rate_limit()`  [EXTRACTED]
-  tests/test_security_hardening.py → backend/main.py
 - `test_shopify_product_extractor_and_validation()` --uses--> `ProductRecord`  [INFERRED]
   tests/test_scraper.py → backend/schemas.py
 - `test_langgraph_routing_and_missing_key_handling()` --calls--> `ChatRequest`  [EXTRACTED]
   tests/test_phase5_agents.py → backend/ai/schemas.py
 - `test_chat_persistence_summary_analytics_and_delete()` --calls--> `ChatRequest`  [EXTRACTED]
   tests/test_shopping.py → backend/ai/schemas.py
+- `test_chat_persistence_summary_analytics_and_delete()` --uses--> `ChatMessageModel`  [INFERRED]
+  tests/test_shopping.py → backend/db/models.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (53 total, 11 thin omitted)
+## Communities (54 total, 9 thin omitted)
 
 ### Community 0 - "runner.py"
 Cohesion: 0.06
-Nodes (48): ConflictRecord, ImageRecord, KnowledgeDocument, ProductRecord, ProductVariant, ScrapeStatus, ServiceCenterRecord, VideoRecord (+40 more)
+Nodes (47): ConflictRecord, ImageRecord, KnowledgeDocument, ProductRecord, ProductVariant, ScrapeStatus, ServiceCenterRecord, VideoRecord (+39 more)
 
 ### Community 1 - "services"
-Cohesion: 0.07
-Nodes (76): knowledge_gaps(), get_public_ai_status(), get_workflow_definition(), is_tidb_configured(), admin_conversation_delete(), admin_conversation_detail(), admin_conversation_summarize(), admin_conversations_bulk_delete() (+68 more)
+Cohesion: 0.06
+Nodes (79): is_tidb_configured(), invalidate_repository_cache(), admin_conversation_delete(), admin_conversation_detail(), admin_conversation_summarize(), admin_conversations_bulk_delete(), admin_conversations_list(), admin_demand_analytics() (+71 more)
 
 ### Community 2 - "useApp"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (20): connection(), consent(), consent_status(), _cookie_samesite(), customer(), digest(), identity(), issue() (+12 more)
 
 ### Community 3 - "re"
-Cohesion: 0.12
-Nodes (24): build_clarification_payload(), build_requirement_summary(), next_discovery_question(), ShoppingContext, category(), _classify_message_fallback(), compare(), extract() (+16 more)
+Cohesion: 0.14
+Nodes (22): build_clarification_payload(), build_requirement_summary(), next_discovery_question(), ShoppingContext, category(), _classify_message_fallback(), compare(), extract() (+14 more)
 
 ### Community 4 - "models.py"
-Cohesion: 0.11
-Nodes (11): create_app_engine(), create_server_engine(), ensure_database_exists(), get_db(), _ssl_connect_args(), _chunks(), run_migration(), Base (+3 more)
+Cohesion: 0.12
+Nodes (10): create_app_engine(), create_server_engine(), ensure_database_exists(), get_db(), _ssl_connect_args(), _chunks(), run_migration(), Base (+2 more)
 
 ### Community 5 - "test_phase5_agents.py"
-Cohesion: 0.19
-Nodes (9): build_comparison_matrix_data(), detect_language(), detect_prompt_injection(), extract_category_hint(), parse_budget_constraints(), test_budget_parser_expressions(), test_category_hints_and_comparison_matrix(), test_language_detection_english_tamil_tanglish() (+1 more)
+Cohesion: 0.18
+Nodes (12): get_public_ai_status(), get_workflow_definition(), build_comparison_matrix_data(), detect_language(), detect_prompt_injection(), extract_category_hint(), parse_budget_constraints(), test_budget_parser_expressions() (+4 more)
 
 ### Community 6 - "chat_store.py"
-Cohesion: 0.17
-Nodes (21): bulk_delete_conversations(), ConversationSummary, delete_conversation(), _derive_status(), get_admin_conversation(), get_customer_chat(), get_customer_demand_analytics(), list_admin_conversations() (+13 more)
+Cohesion: 0.13
+Nodes (24): bulk_delete_conversations(), ConversationSummary, delete_conversation(), _derive_status(), get_admin_conversation(), get_customer_chat(), get_customer_demand_analytics(), knowledge_gaps() (+16 more)
 
 ### Community 7 - "repository.py"
-Cohesion: 0.26
+Cohesion: 0.25
 Nodes (18): ProductModel, _cache_get(), _cache_set(), _effective_product_offer(), get_category_price_stats(), get_database_status(), inspect_table_records(), _is_valid_catalog_item() (+10 more)
 
 ### Community 8 - "embedder.py"
-Cohesion: 0.12
-Nodes (19): audit(), repair(), VariantModel, build_knowledge_chunks(), build_product_chunks(), _sha256(), split_text_intelligently(), TextChunk (+11 more)
+Cohesion: 0.13
+Nodes (20): audit(), repair(), EmbeddingModel, KnowledgeModel, VariantModel, build_knowledge_chunks(), build_product_chunks(), _sha256() (+12 more)
 
 ### Community 9 - "boAt Agentic RAG — AI Shopping Assistant & Operations Studio"
-Cohesion: 0.10
-Nodes (29): react, react-router-dom, AdminAgentsPage, AdminAnalyticsPage, AdminCatalogPage, AdminConversationsPage, AdminCustomerIntelligencePage, AdminDatabasePage (+21 more)
+Cohesion: 0.13
+Nodes (23): react-router-dom, AdminAgentsPage, AdminAnalyticsPage, AdminCatalogPage, AdminConversationsPage, AdminCustomerIntelligencePage, AdminDatabasePage, AdminGeminiPage (+15 more)
 
 ### Community 10 - "cn"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (21): GeminiCallResult, ChatRequest, ask(), catalog(), product(), test_conversational_understanding_and_no_forced_slots(), test_details_and_unknown_specs(), test_followup() (+13 more)
 
 ### Community 11 - "useApp"
-Cohesion: 0.13
-Nodes (22): ADMIN_NAV, AppShell(), CUSTOMER_NAV, NavItem, AnimatedCounter(), FlowingRedWave(), MagneticButton(), SoundWaveVisualizer() (+14 more)
+Cohesion: 0.14
+Nodes (15): ADMIN_NAV, AppShell(), CUSTOMER_NAV, NavItem, FlowingRedWave(), MagneticButton(), SkeletonCard(), SoundWaveVisualizer() (+7 more)
 
 ### Community 12 - "HomePage.tsx"
-Cohesion: 0.11
-Nodes (24): framer-motion, CategoryTabsBar(), CategoryTabsBarProps, Props, collection(), images, imageSource(), order (+16 more)
+Cohesion: 0.14
+Nodes (20): framer-motion, CinematicMorphingHero(), scenes, CategoryTabsBar(), CategoryTabsBarProps, Props, collection(), images (+12 more)
 
 ### Community 13 - "ai/schemas.py"
-Cohesion: 0.17
-Nodes (19): invalidate_repository_cache(), rag_embed_start(), _runner(), get_embedding_progress(), invalidate_vector_stats_cache(), _append_log(), apply_incremental_knowledge_delta(), apply_incremental_product_delta() (+11 more)
+Cohesion: 0.19
+Nodes (14): _append_log(), apply_incremental_knowledge_delta(), apply_incremental_product_delta(), configure_scheduler(), _ensure_scheduler(), get_sync_status(), _load_persisted_status(), _persist_status() (+6 more)
 
 ### Community 14 - "utils.ts"
-Cohesion: 0.28
-Nodes (18): CinematicMorphingHero(), scenes, CinematicCarousel(), Reel(), cache, Photo(), shortName(), useRotation() (+10 more)
+Cohesion: 0.38
+Nodes (14): Reel(), cache, Photo(), shortName(), useRotation(), ProductCard(), ProductPreviewModal(), useApp() (+6 more)
 
 ### Community 15 - "ChatbotPage"
-Cohesion: 0.11
-Nodes (18): ChatPrivacy(), chatHistory, rememberChats(), ChatSession, blankSession, ChatbotPage(), handleCitationClick(), handleNewChat() (+10 more)
+Cohesion: 0.08
+Nodes (25): ChatPrivacy(), chatHistory, rememberChats(), ChatComparisonData, ChatMessage, ChatSession, ChatSource, INITIAL_CHAT_SESSIONS (+17 more)
 
 ### Community 16 - "scraper/__init__.py"
 Cohesion: 0.14
@@ -167,24 +168,24 @@ Cohesion: 0.10
 Nodes (20): compilerOptions, allowArbitraryExtensions, allowImportingTsExtensions, erasableSyntaxOnly, jsx, lib, module, moduleDetection (+12 more)
 
 ### Community 18 - "ChatbotPage.tsx"
-Cohesion: 0.23
-Nodes (15): AgentState, _build_graph(), _classify_intent(), _comparison_specialist_node(), _general_greeting_node(), _intent_router_node(), _product_specialist_node(), _response_generator_node() (+7 more)
+Cohesion: 0.22
+Nodes (15): AgentState, _build_graph(), _classify_intent(), _comparison_specialist_node(), _general_greeting_node(), _intent_router_node(), _product_specialist_node(), _route_after_intent() (+7 more)
 
 ### Community 19 - "lucide-react"
-Cohesion: 0.18
-Nodes (15): lucide-react, Analysis, ChatResults(), Choice, detail(), Picture(), ProductDetailChatCard(), specIcon() (+7 more)
+Cohesion: 0.38
+Nodes (8): lucide-react, Analysis, ChatResults(), Choice, detail(), Picture(), ProductDetailChatCard(), specIcon()
 
 ### Community 20 - "offline.mjs"
 Cohesion: 0.11
 Nodes (18): generateValue, key, sync, value, destination, source, type, services (+10 more)
 
 ### Community 21 - "api.ts"
-Cohesion: 0.16
-Nodes (18): AdminConversationsPage(), executeConfirmedDelete(), handleSummarize(), openDetail(), ACCENT_BY_CATEGORY, bulkDeleteAdminConversations(), deleteAdminConversation(), fetchAdminConversationDetail() (+10 more)
+Cohesion: 0.18
+Nodes (15): AdminConversationsPage(), executeConfirmedDelete(), handleSummarize(), openDetail(), ACCENT_BY_CATEGORY, bulkDeleteAdminConversations(), deleteAdminConversation(), fetchAdminConversationDetail() (+7 more)
 
 ### Community 22 - "AdminScrapingPage.tsx"
-Cohesion: 0.23
-Nodes (14): ADMIN_CHART_SERIES, AdminScrapingPage(), handleAction(), refresh(), INITIAL_STATUS, fetchCoverageReport(), fetchDiscoveredUrls(), fetchScrapeLogs() (+6 more)
+Cohesion: 0.24
+Nodes (13): ADMIN_CHART_SERIES, AdminScrapingPage(), handleAction(), refresh(), INITIAL_STATUS, fetchDiscoveredUrls(), fetchScrapeLogs(), fetchSyncStatus() (+5 more)
 
 ### Community 23 - "AdminScrapingPage.tsx"
 Cohesion: 0.12
@@ -192,19 +193,19 @@ Nodes (16): compilerOptions, allowImportingTsExtensions, erasableSyntaxOnly, lib
 
 ### Community 24 - "sendMessage"
 Cohesion: 0.10
-Nodes (21): dependencies, clsx@^2.1.1, framer-motion@^15.0.3, gsap@^3.15.1, lucide-react@^1.96.0, react@^19.3.1, react-dom@^19.3.1, react-markdown@^10.1.0 (+13 more)
+Nodes (20): dependencies, clsx@^2.1.1, framer-motion@^15.0.3, gsap@^3.15.1, lucide-react@^1.96.0, react@^19.3.1, react-dom@^19.3.1, react-markdown@^10.1.0 (+12 more)
 
 ### Community 25 - "adminMock.ts"
-Cohesion: 0.14
-Nodes (13): ADMIN_KPIS, AI_AGENTS, AIAgentInfo, CATEGORY_DISTRIBUTION_DATA, CHATBOT_USAGE_DATA, GEMINI_TOKEN_USAGE_DATA, INTEGRATIONS_LIST, KB_DOCUMENTS (+5 more)
+Cohesion: 0.15
+Nodes (12): ADMIN_KPIS, AI_AGENTS, AIAgentInfo, CATEGORY_DISTRIBUTION_DATA, CHATBOT_USAGE_DATA, GEMINI_TOKEN_USAGE_DATA, INTEGRATIONS_LIST, LATENCY_DATA (+4 more)
 
 ### Community 26 - "re"
-Cohesion: 0.24
+Cohesion: 0.22
 Nodes (10): run_agent_workflow(), AgentTestRequest, ChatResponse, ComparisonMatrix, ComparisonRow, ConversationTurn, ExecutionStep, IntentDelta (+2 more)
 
 ### Community 27 - "retriever.py"
 Cohesion: 0.24
-Nodes (8): EmbeddingModel, _cached_query_embedding(), _eval_single_mode(), evaluate_retrieval(), get_vector_stats(), hybrid_search(), _rerank_score(), _tokenize()
+Nodes (7): _cached_query_embedding(), _eval_single_mode(), evaluate_retrieval(), get_vector_stats(), hybrid_search(), _rerank_score(), _tokenize()
 
 ### Community 28 - "test_shopping.py"
 Cohesion: 0.14
@@ -219,24 +220,32 @@ Cohesion: 0.18
 Nodes (10): Architecture & Folder Structure, boAt Agentic RAG — AI Shopping Assistant & Operations Studio, Deployment Steps (Render Blueprint `render.yaml`), Environment Variables (`.env`), Key API Endpoints, Local Development & Testing, Render Deployment & Hosting Cost Estimate, Staff access and customer privacy (+2 more)
 
 ### Community 31 - "VirtualShowroom.tsx"
-Cohesion: 0.20
-Nodes (6): ShowroomAsset, showroomAssets, components, Model, ModelFallback, tabs
+Cohesion: 0.18
+Nodes (7): ShowroomAsset, showroomAssets, components, ExperienceStudio(), Model, ModelFallback, tabs
 
 ### Community 32 - "AppContext.tsx"
 Cohesion: 0.20
 Nodes (5): AppContext, AppContextValue, AppMode, AppProvider(), ThemeMode
 
+### Community 33 - "config.py"
+Cohesion: 0.25
+Nodes (3): GeminiClientWrapper, get_gemini_config(), _response_generator_node()
+
 ### Community 34 - "ShowroomModel.tsx"
 Cohesion: 0.24
 Nodes (8): @react-three/drei@^10.7.9, @react-three/fiber@^9.8.2, @react-three/drei, @react-three/fiber, three, Loading(), ProductModel(), ShowroomModel()
 
-### Community 35 - "chatMock.ts"
-Cohesion: 0.22
-Nodes (7): ChatComparisonData, ChatMessage, ChatSource, INITIAL_CHAT_SESSIONS, INITIAL_WELCOME_MESSAGE, SUGGESTED_QUESTIONS, MOCK_PRODUCTS
+### Community 35 - "AdminOverviewPage.tsx"
+Cohesion: 0.19
+Nodes (12): recharts@^3.11.3, recharts, AnimatedCounter(), refreshGaps(), AdminOverviewPage(), CHART_PALETTE, ChartCard(), KPI_ICONS (+4 more)
 
 ### Community 36 - "sales.py"
 Cohesion: 0.15
 Nodes (10): assign_fit_labels(), _base_model_key(), deduplicate_listings(), enrich_specs_from_text(), find_verified_upgrade(), generate_sales_answer(), is_any_or_skip(), sanitize_spec_value() (+2 more)
+
+### Community 37 - "react"
+Cohesion: 0.19
+Nodes (9): react, BrandIntro(), AdminAgentsPage(), handleRunTest(), AIAgentInfo, Step, Turn, fetchAgentsWorkflow() (+1 more)
 
 ### Community 38 - "chat_store.py"
 Cohesion: 0.33
@@ -250,35 +259,39 @@ Nodes (3): isolate(), visit(), white()
 Cohesion: 0.40
 Nodes (5): scripts, build, dev, lint, preview
 
-### Community 41 - "AdminKnowledgeBasePage.tsx"
-Cohesion: 0.31
-Nodes (7): KBDocument, AdminKnowledgeBasePage(), refreshGaps(), CATEGORIES, fetchCustomerCare(), fetchServiceCenters(), knowledgeGaps()
+### Community 41 - "useCatalogData.ts"
+Cohesion: 0.21
+Nodes (12): KB_DOCUMENTS, KBDocument, loadProducts(), useKnowledgeData(), AdminKnowledgeBasePage(), CATEGORIES, fetchCustomerCare(), fetchScrapedKnowledge() (+4 more)
 
 ### Community 50 - "AdminCustomerIntelligencePage.tsx"
-Cohesion: 0.32
-Nodes (7): recharts, AdminCustomerIntelligencePage(), applyPreset(), COLORS, DatePreset, istDateString(), fetchCustomerDemandAnalytics()
+Cohesion: 0.38
+Nodes (6): AdminCustomerIntelligencePage(), applyPreset(), COLORS, DatePreset, istDateString(), fetchCustomerDemandAnalytics()
 
 ### Community 52 - "live_product_verify_tool"
-Cohesion: 0.29
-Nodes (3): live_product_verify_tool(), product_search_tool(), support_knowledge_tool()
+Cohesion: 0.20
+Nodes (4): hybrid_search(), live_product_verify_tool(), product_search_tool(), support_knowledge_tool()
+
+### Community 53 - "ExplorePage.tsx"
+Cohesion: 0.22
+Nodes (8): CinematicCarousel(), useCatalogData(), AdminCatalogPage(), AdminAnalyticsPage(), ExplorePage(), FEATURE_OPTIONS, matchesFeature(), fetchMediaLibrary()
 
 ## Knowledge Gaps
-- **11 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **9 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react` connect `boAt Agentic RAG — AI Shopping Assistant & Operations Studio` to `useApp`, `HomePage.tsx`, `utils.ts`, `ChatbotPage`, `scraper/__init__.py`, `lucide-react`, `AdminScrapingPage.tsx`, `sendMessage`, `test_shopping.py`, `VirtualShowroom.tsx`, `AppContext.tsx`, `ShowroomModel.tsx`, `AdminKnowledgeBasePage.tsx`, `AdminCustomerIntelligencePage.tsx`?**
-  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Why does `react` connect `react` to `boAt Agentic RAG — AI Shopping Assistant & Operations Studio`, `useApp`, `HomePage.tsx`, `utils.ts`, `ChatbotPage`, `scraper/__init__.py`, `lucide-react`, `AdminScrapingPage.tsx`, `sendMessage`, `test_shopping.py`, `VirtualShowroom.tsx`, `AppContext.tsx`, `ShowroomModel.tsx`, `AdminOverviewPage.tsx`, `useCatalogData.ts`, `AdminCustomerIntelligencePage.tsx`, `ExplorePage.tsx`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **Should `runner.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.05638536221060493 - nodes in this community are weakly interconnected._
-- **Why does `ProductModel` connect `repository.py` to `runner.py`, `models.py`, `chat_store.py`, `embedder.py`, `ai/schemas.py`, `ChatbotPage.tsx`, `retriever.py`?**
-  _High betweenness centrality (0.012) - this node is a cross-community bridge._
-- **Should `services` be split into smaller, more focused modules?**
-  _Cohesion score 0.07129499766245909 - nodes in this community are weakly interconnected._
-- **Why does `cn()` connect `useApp` to `boAt Agentic RAG — AI Shopping Assistant & Operations Studio`, `HomePage.tsx`, `utils.ts`, `ChatbotPage`, `scraper/__init__.py`, `lucide-react`, `api.ts`, `AdminScrapingPage.tsx`, `AdminKnowledgeBasePage.tsx`, `AdminCustomerIntelligencePage.tsx`?**
+  _Cohesion score 0.05813234384662956 - nodes in this community are weakly interconnected._
+- **Why does `react-router-dom` connect `boAt Agentic RAG — AI Shopping Assistant & Operations Studio` to `useApp`, `HomePage.tsx`, `utils.ts`, `ChatbotPage`, `lucide-react`, `sendMessage`, `test_shopping.py`, `VirtualShowroom.tsx`, `AdminOverviewPage.tsx`, `react`, `useCatalogData.ts`, `AdminCustomerIntelligencePage.tsx`, `ExplorePage.tsx`?**
   _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Should `services` be split into smaller, more focused modules?**
+  _Cohesion score 0.06316831683168317 - nodes in this community are weakly interconnected._
+- **Why does `cn()` connect `useApp` to `boAt Agentic RAG — AI Shopping Assistant & Operations Studio`, `utils.ts`, `ChatbotPage`, `scraper/__init__.py`, `api.ts`, `AdminScrapingPage.tsx`, `AdminOverviewPage.tsx`, `react`, `useCatalogData.ts`, `AdminCustomerIntelligencePage.tsx`, `ExplorePage.tsx`?**
+  _High betweenness centrality (0.010) - this node is a cross-community bridge._
 - **Should `useApp` be split into smaller, more focused modules?**
-  _Cohesion score 0.10253699788583509 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.10685249709639953 - nodes in this community are weakly interconnected._
 - **Should `re` be split into smaller, more focused modules?**
-  _Cohesion score 0.11904761904761904 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.14408602150537633 - nodes in this community are weakly interconnected._

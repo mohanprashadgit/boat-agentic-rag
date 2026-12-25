@@ -47,3 +47,17 @@
 .config-photos button{width:3rem;height:3rem;background:#fff;border:2px solid transparent;border-radius:.6rem;overflow:hidden}
 .config-photos button[aria-pressed=true]{border-color:#ff1744}.config-photos img{width:100%;height:100%;object-fit:contain}
 .config-panel dl>div{padding:.7rem;border:1px solid #aa77894d;border-radius:.6rem}.config-panel li{margin-bottom:.45rem}.config-panel p+p{margin-top:.8rem}
+
+.studio-track{--travel:0;position:relative;min-height:84vh;margin-bottom:1rem}
+.studio-orbit{position:sticky;top:1rem;height:clamp(23rem,66vh,40rem);overflow:hidden;isolation:isolate;border-radius:1.5rem;color:#ffe8e1;background:radial-gradient(ellipse at 50% 58%,#692031,#231015 51%,#080809 83%);touch-action:pan-y;animation:studio-enter .75s ease-out}
+.studio-disc{position:absolute;width:74%;height:31%;left:13%;top:38%;border:1px solid #ff8d9c99;border-radius:50%;box-shadow:0 0 28px #ff17444a,inset 0 0 42px #bd092c33;transform:scale(calc(1 + var(--travel)*.13)) rotate(calc(var(--travel)*5deg))}
+.studio-rack{position:absolute;inset:5% 2% 18%;transform:translateY(calc(var(--travel)*-12px)) scale(calc(1 + var(--travel)*.09))}
+.studio-item{position:absolute;width:clamp(5rem,21vw,15rem);aspect-ratio:1;transition:left .55s,top .55s,transform .55s;cursor:pointer;user-select:none}
+.studio-item img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 14px 10px #0007);pointer-events:none}
+.studio-item[data-active=true]:after{content:'';position:absolute;bottom:-4%;left:15%;width:70%;height:8%;border-radius:50%;border:1px solid #ff8d9c;box-shadow:0 0 22px #ff1744}
+.studio-waves{position:absolute;inset:4% 0 auto;display:flex;justify-content:center;align-items:center;height:42px;opacity:calc(.42 + var(--travel)*.4)}
+.studio-waves i{width:2px;margin:0 2px;background:#ff1744;animation:studio-wave 1.8s ease-in-out infinite alternate}
+.studio-caption{position:absolute;bottom:5%;left:5%;right:5%;display:flex;justify-content:space-between;align-items:end;gap:.6rem}.studio-caption h2{font-size:clamp(1.1rem,3vw,2.4rem);margin:.2rem 0}.studio-caption small{color:#ffb4bf}.studio-caption>div:last-child{display:flex;gap:.4rem}.studio-caption button{padding:.6rem;border:1px solid #ff8d9c88;border-radius:50%}
+.studio-callout{position:absolute;top:18%;left:5%;max-width:45%;font-size:.75rem;color:#ffe8e1;pointer-events:none;animation:studio-label .5s ease-out}
+@keyframes studio-label{from{opacity:0;transform:translateY(8px)}}@keyframes studio-enter{from{clip-path:circle(3% at 50% 50%)}to{clip-path:circle(100% at 50% 50%)}}@keyframes studio-wave{to{transform:scaleY(.35)}}
+.showroom[data-reduced=true] :is(.studio-orbit,.studio-waves i,.studio-callout,.studio-item){animation:none;transition:none}

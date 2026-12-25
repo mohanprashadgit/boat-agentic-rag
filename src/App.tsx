@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router-dom'
 import { StaffAccess } from '@/components/StaffAccess'
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom'
@@ -71,7 +72,7 @@ function NotFoundPage() {
   )
 }
 
-const VirtualShowroom = lazy(() => import('@/pages/customer/VirtualShowroom'))
+const ExperienceStudio = lazy(() => import('@/pages/customer/VirtualShowroom'))
 
 function AnimatedRoutes() {
   const location = useLocation()
@@ -98,7 +99,8 @@ function AnimatedRoutes() {
             <Route path="/" element={<HomePage />} />
             <Route path="/chat" element={<ChatbotPage />} />
             <Route path="/explore" element={<ExplorePage />} />
-            <Route path="/showroom" element={<VirtualShowroom />} />
+            <Route path="/showroom" element={<Navigate to="/experience-studio" replace />} />
+            <Route path="/experience-studio" element={<ExperienceStudio />} />
             <Route path="/product/:id" element={<ProductDetailsPage />} />
             <Route path="/compare" element={<ComparePage />} />
             <Route path="/history" element={<ChatHistoryPage />} />

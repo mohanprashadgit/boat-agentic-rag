@@ -19,15 +19,15 @@
     "ast_empty": true
   },
   "src/App.tsx": {
-    "mtime": 1798203420.7464988,
-    "seen": 1798203469.1765358,
-    "ast_hash": "a1153ba5ac058a09338c1145503c3f5a",
+    "mtime": 1798205972.6238942,
+    "seen": 1798206005.819707,
+    "ast_hash": "06e69219dbe7875df382d4c0ca0f6bf1",
     "semantic_hash": ""
   },
   "src/components/layout/AppShell.tsx": {
-    "mtime": 1798203423.393654,
-    "seen": 1798203469.1766126,
-    "ast_hash": "008de2990d55045efedbddca442846f1",
+    "mtime": 1798205972.6260402,
+    "seen": 1798206005.8197348,
+    "ast_hash": "01d352c563a20ea2707b3aa1d3c47550",
     "semantic_hash": ""
   },
   "src/components/products/CinematicCarousel.tsx": {
@@ -774,15 +774,15 @@
     "semantic_hash": ""
   },
   "src/pages/customer/VirtualShowroom.tsx": {
-    "mtime": 1798205031.6694572,
-    "seen": 1798205071.7951863,
-    "ast_hash": "118d8c97d42f500a9a872c3b86b00878",
+    "mtime": 1798205972.6276505,
+    "seen": 1798206005.8198895,
+    "ast_hash": "a4936b70faa46df0a129a8849e7f8f3f",
     "semantic_hash": ""
   },
   "src/pages/customer/showroom.css": {
-    "mtime": 1798205031.6699638,
-    "seen": 1798205071.7951903,
-    "ast_hash": "59c44e6d4b0da2c161483f5264f30f02",
+    "mtime": 1798205972.6287625,
+    "seen": 1798206005.819893,
+    "ast_hash": "c857fa1a9bf2c4360120eda48cbd80f7",
     "semantic_hash": ""
   },
   "rag_project-threat-model.md": {
