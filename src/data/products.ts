@@ -70,6 +70,7 @@ export interface Product {
   highlights: string[]
   video_url?: string
   model_3d_url?: string
+  catalogDiscount?: number
   catalogPrice?: number
   catalogInStock?: boolean
 }

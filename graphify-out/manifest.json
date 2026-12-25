@@ -67,9 +67,9 @@
     "semantic_hash": "a7e9c190a1fc600069c3b72268c3753b"
   },
   "src/data/products.ts": {
-    "mtime": 1798203507.0797565,
-    "seen": 1798203725.3627932,
-    "ast_hash": "844fe8e4f0f508d8e22b9156ee383b94",
+    "mtime": 1798206305.801973,
+    "seen": 1798206368.0870771,
+    "ast_hash": "52e48bb922bd85b81c6b7c823a39f99d",
     "semantic_hash": ""
   },
   "src/index.css": {
@@ -362,9 +362,9 @@
     "semantic_hash": "aec7c580dd755c60224a17ee2d1c1fda"
   },
   "src/services/api.ts": {
-    "mtime": 1798204428.096969,
-    "seen": 1798204443.6003852,
-    "ast_hash": "c15ffa6219bb1e9882efa1fb0e0a3cb7",
+    "mtime": 1798206305.8037844,
+    "seen": 1798206368.0871627,
+    "ast_hash": "422640c828579982acc5f306bd0686fd",
     "semantic_hash": ""
   },
   "tests/test_scraper.py": {
@@ -774,15 +774,15 @@
     "semantic_hash": ""
   },
   "src/pages/customer/VirtualShowroom.tsx": {
-    "mtime": 1798205972.6276505,
-    "seen": 1798206005.8198895,
-    "ast_hash": "a4936b70faa46df0a129a8849e7f8f3f",
+    "mtime": 1798206384.307516,
+    "seen": 1798206435.9413555,
+    "ast_hash": "8c66777e7e53e812fef7e4002d443c83",
     "semantic_hash": ""
   },
   "src/pages/customer/showroom.css": {
-    "mtime": 1798205972.6287625,
-    "seen": 1798206005.819893,
-    "ast_hash": "c857fa1a9bf2c4360120eda48cbd80f7",
+    "mtime": 1798206334.518007,
+    "seen": 1798206368.0871594,
+    "ast_hash": "8c749ba50fb34de5fada3649e6bcb307",
     "semantic_hash": ""
   },
   "rag_project-threat-model.md": {

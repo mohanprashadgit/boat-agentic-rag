@@ -156,6 +156,7 @@ export function mapBackendProduct(raw: Record<string, any>): Product {
     gallery_images: gallery,
     product_url: String(raw.product_url || raw.source_url || ''),
     price,
+    catalogDiscount: typeof raw.discount_percentage === 'number' ? raw.discount_percentage : undefined,
     catalogPrice: effectivePrice === 999 && !pricedVar.length &&
       !(typeof raw.price === 'number' && raw.price > 0) ? undefined : effectivePrice,
     catalogInStock: effectiveInStock || (raw.in_stock === true ? true
