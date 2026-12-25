@@ -41,6 +41,7 @@ const CUSTOMER_NAV: NavItem[] = [
   { label: 'Home', to: '/', icon: Home },
   { label: 'AI Chatbot', to: '/chat', icon: MessageSquare, badge: 'AI' },
   { label: 'Explore Products', to: '/explore', icon: Compass },
+  { label: 'Virtual Showroom', to: '/showroom', icon: Package },
   { label: 'Compare', to: '/compare', icon: Scale },
   { label: 'Chat History', to: '/history', icon: History },
 ]

@@ -70,6 +70,8 @@ export interface Product {
   highlights: string[]
   video_url?: string
   model_3d_url?: string
+  catalogPrice?: number
+  catalogInStock?: boolean
 }
 
 export const PRODUCT_CATEGORIES: ProductCategory[] = [

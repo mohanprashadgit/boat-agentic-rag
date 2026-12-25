@@ -156,6 +156,10 @@ export function mapBackendProduct(raw: Record<string, any>): Product {
     gallery_images: gallery,
     product_url: String(raw.product_url || raw.source_url || ''),
     price,
+    catalogPrice: effectivePrice === 999 && !pricedVar.length &&
+      !(typeof raw.price === 'number' && raw.price > 0) ? undefined : effectivePrice,
+    catalogInStock: effectiveInStock || (raw.in_stock === true ? true
+      : raw.in_stock === false || (mappedVariants.length > 0 && mappedVariants.every(v => v.in_stock === false)) ? false : undefined),
     original_price: orig,
     rating: typeof raw.rating === 'number' ? raw.rating : 0,
     reviews_count: typeof raw.review_count === 'number' ? `${raw.review_count}` : 'N/A',
@@ -182,6 +186,8 @@ export function mapBackendProduct(raw: Record<string, any>): Product {
     accent_color: ACCENT_BY_CATEGORY[cat] || '#FF0033',
     embedding_status: 'Pending',
     description: String(raw.description || ''),
+    model_3d_url: typeof raw.model_3d_url === 'string' && /\.(?:glb|gltf)(?:[?#]|$)/i.test(raw.model_3d_url)
+      ? raw.model_3d_url : undefined,
     highlights: Array.isArray(raw.highlights) && raw.highlights.length > 0 ? raw.highlights : [],
   }
 }

@@ -71,6 +71,8 @@ function NotFoundPage() {
   )
 }
 
+const VirtualShowroom = lazy(() => import('@/pages/customer/VirtualShowroom'))
+
 function AnimatedRoutes() {
   const location = useLocation()
   const { reducedMotion } = useApp()
@@ -96,6 +98,7 @@ function AnimatedRoutes() {
             <Route path="/" element={<HomePage />} />
             <Route path="/chat" element={<ChatbotPage />} />
             <Route path="/explore" element={<ExplorePage />} />
+            <Route path="/showroom" element={<VirtualShowroom />} />
             <Route path="/product/:id" element={<ProductDetailsPage />} />
             <Route path="/compare" element={<ComparePage />} />
             <Route path="/history" element={<ChatHistoryPage />} />
