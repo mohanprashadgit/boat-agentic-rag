@@ -28,7 +28,7 @@ export interface BackendScrapeStatus {
   last_updated: string
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || ''
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || ''
 
 const VALID_CATEGORIES = new Set<ProductCategory>([
   'True Wireless Earbuds',

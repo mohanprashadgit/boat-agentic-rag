@@ -35,12 +35,16 @@ def connection():
     return db
 
 
+def _cookie_samesite() -> str:
+    return "none" if production() else "lax"
+
+
 def issue(response, cookie, role, ttl):
     token = secrets.token_urlsafe(32)
     with closing(connection()) as db, db:
         db.execute("DELETE FROM sessions WHERE expiry <= ?", (time.time(),))
         db.execute("INSERT INTO sessions VALUES (?,?,?)", (digest(token), time.time()+ttl, role))
-    response.set_cookie(cookie, token, max_age=ttl, httponly=True, secure=production(), samesite="strict")
+    response.set_cookie(cookie, token, max_age=ttl, httponly=True, secure=production(), samesite=_cookie_samesite())
 
 
 def identity(request, cookie, role):
@@ -95,7 +99,7 @@ def session(request: Request):
 def logout(request: Request, response: Response):
     with closing(connection()) as db, db:
         db.execute("DELETE FROM sessions WHERE id=?", (digest(request.cookies.get(COOKIE,"")),))
-    response.delete_cookie(COOKIE)
+    response.delete_cookie(COOKIE, httponly=True, secure=production(), samesite=_cookie_samesite())
     return {"ok": True}
 
 
