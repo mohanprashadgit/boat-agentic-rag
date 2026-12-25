@@ -206,9 +206,9 @@
     "semantic_hash": "9d63c86469baf6cf6892cbf95e10aa7c"
   },
   "README.md": {
-    "mtime": 1798181424.5934336,
-    "seen": 1798181493.962444,
-    "ast_hash": "8208f48c1e2280e76ec5bc28d9afec5a",
+    "mtime": 1798182822.3001094,
+    "seen": 1798182908.2508388,
+    "ast_hash": "c77d8275353e7f6babf1df0581dc65f4",
     "semantic_hash": ""
   },
   "index.html": {
@@ -344,10 +344,10 @@
     "semantic_hash": "1401ce00b113588d58e7a1e77996aff0"
   },
   "backend/scraper/runner.py": {
-    "mtime": 1798138033.2937768,
-    "seen": 1798182855.5685406,
-    "ast_hash": "fdfb4c0a37513ab91f409755c61a173c",
-    "semantic_hash": "fdfb4c0a37513ab91f409755c61a173c"
+    "mtime": 1798182865.1890888,
+    "seen": 1798182908.25007,
+    "ast_hash": "4b01735bfc86aaf202a4bcc394bb043b",
+    "semantic_hash": ""
   },
   "backend/scraper/storage.py": {
     "mtime": 1798097843.5223193,
