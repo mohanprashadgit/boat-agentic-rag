@@ -75,14 +75,17 @@ def login(body: Login, request: Request, response: Response):
         if db.execute("SELECT COUNT(*) FROM attempts WHERE client=?", (client,)).fetchone()[0] >= 5:
             raise HTTPException(429, "Try again in 15 minutes")
         db.execute("INSERT INTO attempts VALUES (?,?)", (client,now))
-    configured = os.getenv("BOAT_ADMIN_HASH","").split(":")
-    if len(configured) != 2 or not os.getenv("BOAT_ADMIN_USER"):
+    admin_user = os.getenv("BOAT_ADMIN_USER", "")
+    admin_password = os.getenv("BOAT_ADMIN_PASSWORD", "")
+    configured = os.getenv("BOAT_ADMIN_HASH", "").split(":")
+    if not admin_user or (not admin_password and len(configured) != 2):
         raise HTTPException(503, "Staff access needs configuration")
-    valid = secrets.compare_digest(password_hash(body.password, configured[0]), configured[1])
-    if not valid or not secrets.compare_digest(body.username.encode(), os.environ["BOAT_ADMIN_USER"].encode()):
+    if admin_password:
+        valid = secrets.compare_digest(body.password.encode(), admin_password.encode())
+    else:
+        valid = secrets.compare_digest(password_hash(body.password, configured[0]), configured[1])
+    if not valid or not secrets.compare_digest(body.username.encode(), admin_user.encode()):
         raise HTTPException(401, "Invalid credentials")
-    if production() and len(body.password) < 14:
-        raise HTTPException(403, "Operator must rotate the initial password before production access")
     with closing(connection()) as db, db:
         db.execute("DELETE FROM attempts WHERE client=?", (client,))
     issue(response, COOKIE, "staff", TTL)

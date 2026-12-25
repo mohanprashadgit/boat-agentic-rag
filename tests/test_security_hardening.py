@@ -51,3 +51,18 @@ def test_rate_limit_triggers_429():
         assert getattr(exc, "status_code", None) == 429
     finally:
         main_mod._CHAT_RATE_BUCKETS.clear()
+
+
+def test_staff_login_with_plain_password_in_production(monkeypatch, tmp_path):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("BOAT_ADMIN_USER", "admin")
+    monkeypatch.setenv("BOAT_ADMIN_PASSWORD", "simplepass")
+    monkeypatch.setenv("BOAT_SESSION_DB", str(tmp_path / "sessions.sqlite"))
+    client = TestClient(main_mod.app)
+
+    bad = client.post("/api/access/login", json={"username": "admin", "password": "wrong"})
+    assert bad.status_code == 401
+
+    ok = client.post("/api/access/login", json={"username": "admin", "password": "simplepass"})
+    assert ok.status_code == 200
+    assert ok.json() == {"authenticated": True}

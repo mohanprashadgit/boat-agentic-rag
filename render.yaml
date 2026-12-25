@@ -32,7 +32,7 @@ services:
         sync: false
       - key: BOAT_ADMIN_USER
         sync: false
-      - key: BOAT_ADMIN_HASH
+      - key: BOAT_ADMIN_PASSWORD
         sync: false
       - key: BOAT_CUSTOMER_SECRET
         generateValue: true
